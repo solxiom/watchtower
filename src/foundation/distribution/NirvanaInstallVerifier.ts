@@ -2,7 +2,7 @@ import path from 'node:path';
 import {NirvanaClosureError, type NirvanaDependencyClosureManifest} from '../../contracts/nirvanaClosure.js';
 import {NirvanaClosureFileStore} from './NirvanaClosureFileStore.js';
 import type {NirvanaProcessRunner} from './NirvanaCommandProcessRunner.js';
-import {isUnsafeSpec, packageData, record} from './nirvanaClosureData.js';
+import {isUnsafeSpec, npmPackRecordFromJson, packageData, record} from './nirvanaClosureData.js';
 
 export class NirvanaInstallVerifier {
     constructor(
@@ -83,9 +83,7 @@ export class NirvanaInstallVerifier {
             failureReason: 'PACK_FAILED'
         });
         try {
-            const parsed: unknown = JSON.parse(output);
-            if (!Array.isArray(parsed) || parsed.length !== 1) throw new Error('Expected one Watchtower artifact.');
-            const item = record(parsed[0], 'watchtower npm pack output');
+            const item = record(npmPackRecordFromJson(output), 'watchtower npm pack output');
             if (typeof item.filename !== 'string' || path.basename(item.filename) !== item.filename) throw new Error('Invalid Watchtower artifact filename.');
             return path.join(workRoot, item.filename);
         } catch (error: unknown) {

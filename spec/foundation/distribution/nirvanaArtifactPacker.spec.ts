@@ -22,7 +22,7 @@ class PackProcessFixture implements NirvanaProcessRunner {
         const destination = request.args[request.args.indexOf('--pack-destination') + 1];
         const filename = `${raw.name.replace('@', '').replace('/', '-')}-${raw.version}.tgz`;
         await writeFile(path.join(destination, filename), `packed:${raw.name}:${raw.version}`, 'utf8');
-        return JSON.stringify([{filename}]);
+        return JSON.stringify({[raw.name]: {id: `${raw.name}@${raw.version}`, filename}});
     }
 }
 

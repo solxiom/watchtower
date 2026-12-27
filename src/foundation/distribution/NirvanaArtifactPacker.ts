@@ -7,7 +7,7 @@ import {NirvanaClosureError} from '../../contracts/nirvanaClosure.js';
 import type {ResolvedNirvanaClosure, ResolvedClosurePackage} from './NirvanaEcosystemClosureResolver.js';
 import {NirvanaClosureFileStore} from './NirvanaClosureFileStore.js';
 import type {NirvanaProcessRunner} from './NirvanaCommandProcessRunner.js';
-import {isUnsafeSpec, packageData, record} from './nirvanaClosureData.js';
+import {isUnsafeSpec, npmPackRecordFromJson, packageData, record} from './nirvanaClosureData.js';
 
 export class NirvanaArtifactPacker {
     constructor(
@@ -89,10 +89,8 @@ export class NirvanaArtifactPacker {
 
 function packedFilename(output: string, target: string): string {
     try {
-        const parsed: unknown = JSON.parse(output);
-        if (!Array.isArray(parsed) || parsed.length !== 1) throw new Error('Expected one packed artifact.');
-        const item = parsed[0];
-        if (typeof item !== 'object' || item === null || !('filename' in item) || typeof item.filename !== 'string') {
+        const item = npmPackRecordFromJson(output);
+        if (!('filename' in item) || typeof item.filename !== 'string') {
             throw new Error('Pack output omits filename.');
         }
         if (path.basename(item.filename) !== item.filename || !item.filename.endsWith('.tgz')) throw new Error('Unsafe pack filename.');

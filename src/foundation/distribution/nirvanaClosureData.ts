@@ -47,3 +47,22 @@ export function isUnsafeSpec(spec: string): boolean {
 export function compareText(left: string, right: string): number {
     return left < right ? -1 : left > right ? 1 : 0;
 }
+
+/** npm 9–11: `[{ filename }]`. npm 12+: `{ "@scope/pkg": { filename } }`. */
+export function npmPackRecordFromJson(output: string): Record<string, unknown> {
+    const parsed: unknown = JSON.parse(output.trim());
+    if (Array.isArray(parsed)) {
+        if (parsed.length !== 1) throw new Error('Expected one packed artifact.');
+        const item = parsed[0];
+        if (typeof item !== 'object' || item === null) throw new Error('Expected one packed artifact.');
+        return item as Record<string, unknown>;
+    }
+    if (typeof parsed === 'object' && parsed !== null && !('error' in parsed)) {
+        const entries = Object.values(parsed as Record<string, unknown>);
+        if (entries.length !== 1) throw new Error('Expected one packed artifact.');
+        const item = entries[0];
+        if (typeof item !== 'object' || item === null) throw new Error('Expected one packed artifact.');
+        return item as Record<string, unknown>;
+    }
+    throw new Error('Expected one packed artifact.');
+}
