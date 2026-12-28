@@ -21,10 +21,12 @@ npm install -g ./dist
 wt version --json
 ```
 
-Confirm `cliVersion`, `runtimeVersion`, and `knowledgeVersion` are present.
-Use the reported `runtimeVersion` (currently `0.1.5` for the packaged runtime) in
-the `--runtime=` flag below — it must match `dist/runtime/manifest.json` after
-`nvb dist`.
+Confirm **`cliVersion`** is **`0.1.5`** and matches `dist/package.json` after `nvb dist`.
+`runtimeVersion` / `knowledgeVersion` in `wt version --json` reflect the **newest
+staged** copy under `${WATCHTOWER_DATA_HOME}` (often still **0.1.4** until a lane
+inits or upgrades with `--runtime=0.1.5`). The packaged targets are in
+`dist/runtime/manifest.json` and `dist/knowledge/manifest.json` (**0.1.5** on current
+`main`). Use **`0.1.5`** in the `--runtime=` flag below for new inits.
 
 ## Prepare the control home
 
@@ -126,11 +128,28 @@ tmux server):
 Do not edit `coordinator/journal/effect-events.jsonl`. All reasons are listed in
 [v1.md §11.4](spec/v1.md).
 
-Before relying on this in a Mediora lane (gate G0), confirm that:
+## Mediora gate G0 (operator checklist)
 
-- the installed `wt` contains this recovery; the lane's runtime pin needs no change;
+Upstream Watchtower work for **`wt watch`** on M1 lanes is **complete on `main`**
+(see `docs/agent/briefs/README.md`). Close G0 on the operator machine:
+
+1. Rebuild and install globally **as `kavan`**: `nvb dist` then `npm install -g ./dist`.
+2. `wt version --json` — expect **`cliVersion` `0.1.5`**; stage runtime **0.1.5** with
+   any `wt init … --runtime=0.1.5 --dry-run` (or lane `wt upgrade --to=0.1.5 --apply`)
+   before counting on poll/dispatch catalog bytes from **0.1.5**.
+3. On an existing lane, smoke: `wt status --lane=<slug>` and one `wt watch` attach tick
+   (dashboard + mechanical `WATCH_TICK`; not full MSP dispatch until Mediora G1).
+4. Upgrade lanes pinned below **0.1.5** when you need worker launch footers or the
+   latest poll catalog: `wt upgrade --lane=<slug> --to=0.1.5 --apply` after staging.
+
+Before production **`wt watch`** on Mediora, also confirm:
+
+- uncertain-dispatch recovery is in the installed build (section above);
 - `wt watch` runs as the account that owns the lane and the tmux server; and
 - that account can run `sudo -n -u <osUser> true` for each routed account.
+
+Then proceed to Mediora **G1** (three worktrees + `wt init --dry-run` ×3) per your
+pack discipline doc.
 
 ## Next reading
 

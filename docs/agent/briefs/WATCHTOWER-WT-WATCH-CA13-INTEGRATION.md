@@ -1,6 +1,6 @@
 # Implementation brief — wire `wt watch` to CA-13 mechanical cycle
 
-**Status:** Ready for implementer  
+**Status:** ✅ Done (`WATCHTOWER-WATCH-CA13-01`, `f3218e6` — `ForegroundWatchMechanicalCycle` on heartbeat)  
 **Repository:** `/home/kavan/Projects/watchtower` only  
 **Task ID:** `WATCHTOWER-WATCH-CA13-01`  
 **Blocks:** Mediora **`wt watch`** as real automation driver (not heartbeat-only)  

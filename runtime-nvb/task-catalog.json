@@ -104,7 +104,7 @@
     }
   },
   "minimumRuntime": {
-    "cliVersion": "0.1.4",
+    "cliVersion": "0.1.5",
     "nodeVersion": "26.4.0"
   },
   "profiles": {

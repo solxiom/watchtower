@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "manifestId": "watchtower-runtime/v1",
   "runtimeVersion": "0.1.5",
-  "minimumCliVersion": "0.1.4",
+  "minimumCliVersion": "0.1.5",
   "compatibleLaneSchemaVersions": [
     1
   ],
@@ -437,7 +437,7 @@
     },
     {
       "path": "task-catalog.json",
-      "sha256": "sha256:bcc758de99c09e39d7a6872bb1f90e96ff35a87a375eba6c4695da1e9a8f6acc",
+      "sha256": "sha256:074f3e3fc0c6f6f64386ab6a727477897a33136f7c385c9038c84922b54a7588",
       "mode": "0644"
     },
     {

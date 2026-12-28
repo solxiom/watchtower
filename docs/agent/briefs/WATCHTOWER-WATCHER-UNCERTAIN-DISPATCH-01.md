@@ -56,7 +56,7 @@ Read:
 - [ ] Spec: `WATCH_TICK` `dispatch` / `deferred` fields document recovery state (no silent `WATCHER_DISPATCH_DEFERRED` only).
 - [ ] Normative: `v1.md` §11.4 + `coordinator-automation.md` §14.1 recovery paragraph.
 - [ ] `nvb build` + touched suites green; `nvb dist` if runtime catalog bytes change (bump **0.1.6** only if needed).
-- [ ] Handoff: Mediora gate (G0) checklist + operator note in `docs/operator-quick-start.md`.
+- [x] Handoff: Mediora gate (G0) checklist + operator note in `docs/operator-quick-start.md`.
 
 ---
 

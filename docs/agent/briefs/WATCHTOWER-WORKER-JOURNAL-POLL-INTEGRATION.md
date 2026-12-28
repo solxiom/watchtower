@@ -1,6 +1,6 @@
 # Implementation brief — worker journal in `coordinator.poll-triggers`
 
-**Status:** Ready for implementer  
+**Status:** ✅ Done (`WATCHTOWER-WORKER-JOURNAL-POLL-01`, `bc52938`, runtime **0.1.3+**)  
 **Repository:** `/home/kavan/Projects/watchtower` only  
 **Task ID:** `WATCHTOWER-WORKER-JOURNAL-POLL-01`  
 **Blocks:** `wt watch` reacting to **real** implementer/reviewer outcomes (`handoff`, `blocked`, `accept`, `reject`) on live lanes  

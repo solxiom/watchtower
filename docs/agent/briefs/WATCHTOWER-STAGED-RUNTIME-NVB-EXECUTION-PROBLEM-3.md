@@ -1,6 +1,6 @@
 # Implementation brief — staged runtime NVB execution (Problem 3 / RT-08 gap)
 
-**Status:** Ready for implementer  
+**Status:** ✅ Done (`WATCHTOWER-RT-NVB-EXEC-02`, `c86b55e`, runtime **0.1.2+**; lane closure preload in packaged NVB)  
 **Repository:** `/home/kavan/Projects/watchtower` only  
 **Task ID:** `WATCHTOWER-RT-NVB-EXEC-02`  
 **Blocks:** `LaneTaskRunner` actions from a live lane (`coordinator.poll-triggers`, `runtime.smoke`, index/effect tasks); **`wt watch` CA-13 wiring** (sibling brief)  
