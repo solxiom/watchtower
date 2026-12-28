@@ -9,7 +9,7 @@
  *
  * Every read is synchronous: the same function runs again under the lane lock.
  */
-import type {EffectJournalRecord} from '../../../../contracts/effects.js';
+import type {EffectJournalRecord, EffectPhase} from '../../../../contracts/effects.js';
 import {nodeEffectFileSystem, readActiveRevision, readEffectJournal} from '../../../effect/index.js';
 import {readHoldDocument} from '../../../lane/coordinator/hold/index.js';
 import {nodeQueueFileSystem, readQueueDocument} from '../../../lane/coordinator/queue/index.js';
@@ -44,8 +44,19 @@ export function dispatchedBatches(laneDir: string, batchIds: readonly string[]):
 
 /** Launches of this batch that provably failed; each needs a new proposal before a retry. */
 export function failedDispatchKeys(laneDir: string, batchId: string): readonly string[] {
-    return [...latestPhases(readEffectJournal(laneDir, nodeEffectFileSystem).records, batchId)]
-        .filter(([, phase]) => phase === 'failed').map(([key]) => key).sort();
+    return [...latestRecords(readEffectJournal(laneDir, nodeEffectFileSystem).records, batchId)]
+        .filter(([, {payload}]) => payload.phase === 'failed').map(([key]) => key).sort();
+}
+
+/** The last record of each unproven launch of this batch, and the journal position they were read at. */
+export interface InDoubtDispatch {
+    readonly records: readonly EffectJournalRecord[];
+    readonly nextSequence: number;
+}
+
+export function readInDoubtDispatch(laneDir: string, batchId: string): InDoubtDispatch {
+    const {records, nextSequence} = readEffectJournal(laneDir, nodeEffectFileSystem);
+    return {nextSequence, records: [...latestRecords(records, batchId).values()].filter(({payload}) => isUnproven(payload.phase))};
 }
 
 export function overlayLiveState(capsule: ValidationContext, live: LiveStateInput): ValidationContext {
@@ -66,15 +77,19 @@ export function overlayLiveState(capsule: ValidationContext, live: LiveStateInpu
 }
 
 /** Phases of one idempotency key are appended in order, so its last record is its outcome. */
-function latestPhases(records: readonly EffectJournalRecord[], batchId: string): ReadonlyMap<string, string> {
+function latestRecords(records: readonly EffectJournalRecord[], batchId: string): ReadonlyMap<string, EffectJournalRecord> {
     return new Map(records
         .filter(({payload}) => payload.effect === 'dispatch-batch' && payload.targetIds.includes(batchId))
-        .map(({payload}) => [payload.idempotencyKey, payload.phase]));
+        .map((record) => [record.payload.idempotencyKey, record]));
+}
+
+function isUnproven(phase: EffectPhase): boolean {
+    return phase !== 'verified' && phase !== 'failed';
 }
 
 function dispatchPhase(records: readonly EffectJournalRecord[], batchId: string): DispatchPhase {
-    const phases = [...latestPhases(records, batchId).values()];
-    if (phases.some((phase) => phase !== 'verified' && phase !== 'failed')) return 'in-doubt';
+    const phases = [...latestRecords(records, batchId).values()].map(({payload}) => payload.phase);
+    if (phases.some(isUnproven)) return 'in-doubt';
     if (phases.includes('verified')) return 'dispatched';
     return phases.length > 0 ? 'failed' : 'none';
 }

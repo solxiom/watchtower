@@ -106,6 +106,32 @@ Directories created by copying `implementation-lane-coordinator` templates into
 `.local/.../coordinator/` are outside Watchtower discovery. Do not attempt to
 import them; create a new `wt init` lane instead.
 
+## When a watcher dispatch is stuck
+
+If `WATCH_TICK` shows `WATCHER_DISPATCH_DEFERRED`, read `dispatch.reason` and
+`dispatch.detail`. After an interrupted launch (Ctrl-C, a failed `sudo`, a dead
+tmux server):
+
+1. Run `tmux list-sessions` as the watching account.
+2. If `<TMUX_PREFIX>-batch-<batchId>` is listed, attach to it. Let the worker finish,
+   or end the session.
+3. If tmux has no server, start one with `tmux new-session -d`. Without an answer
+   from tmux the watcher releases nothing.
+4. Wait for a pass that reports `WATCH_DISPATCH_RECOVERED`. Passes run at attach and
+   every 150 seconds.
+5. Check the batch's checkout for work the lost worker left, and fix the cause, for
+   example the route in `coordinator/worker-routes.json`.
+6. Run `wt coordinator dispatch authorize … --apply`. The next pass launches once.
+
+Do not edit `coordinator/journal/effect-events.jsonl`. All reasons are listed in
+[v1.md §11.4](spec/v1.md).
+
+Before relying on this in a Mediora lane (gate G0), confirm that:
+
+- the installed `wt` contains this recovery; the lane's runtime pin needs no change;
+- `wt watch` runs as the account that owns the lane and the tmux server; and
+- that account can run `sudo -n -u <osUser> true` for each routed account.
+
 ## Next reading
 
 - [v1 product specification](spec/v1.md)

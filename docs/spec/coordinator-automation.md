@@ -856,6 +856,25 @@ journals the effect, and runs `effect.dispatchBatch` once. The packaged task sta
 one detached tmux session named `<TMUX_PREFIX>-batch-<batchId>` and reports success
 only if the session outlives a short settle window. tmux refuses a duplicate name.
 
+**Recovery of an unproven launch.** A launch is in doubt when its last journal
+record is `prepared`, `attempted`, or `uncertain`: Ctrl-C reached it, its task
+failed, or the watcher died. M0 has one recovery. When the batch is again the one
+ready candidate, the pass lists the watching account's tmux sessions and reports:
+
+| tmux | Status and reason | Effect |
+|------|-------------------|--------|
+| Lists the batch's session | `uncertain`, `WATCH_DISPATCH_SESSION_PRESENT` | None. The launch is neither repeated nor adopted as verified |
+| Gives no answer, which includes having no server | `uncertain`, `WATCH_DISPATCH_SESSION_UNKNOWN` | None. Silence is not evidence |
+| Answers without the batch's session | `refused`, `WATCH_DISPATCH_RECOVERED` | Appends `failed` for the unproven key ([v1-contracts.md §9](v1-contracts.md#9-event-queue-cursor-and-replay-contract)) |
+
+The append happens under the lane lock and only if the journal has not moved since
+tmux was asked; otherwise the pass reports `WATCH_DISPATCH_UNRESOLVED` and the next
+one tries again. The recovering pass launches nothing. Afterwards gate 2 treats the
+batch as a launch that failed: the spent proposal is refused with
+`WATCH_DISPATCH_PREVIOUS_ATTEMPT_FAILED`, and a retry needs a new authorization, which
+passes every gate again. An absent session proves that no worker is running, not that
+none ever ran, so the operator checks the checkout before authorizing the retry.
+
 Both files must be regular files owned by the watching account and not writable by
 other users. The watcher never writes either one. An operator writes both with
 `wt coordinator dispatch` ([v1.md §11.4](v1.md#114-wt-watch)), which judges a

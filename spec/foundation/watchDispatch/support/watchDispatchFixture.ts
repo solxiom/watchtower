@@ -65,6 +65,9 @@ export class DispatchLane {
     readonly context: LaneRuntimeContext = {...runtimeContext(this.laneDir), laneId: LANE};
     readonly pack: DispatchPack;
 
+    /** Sessions tmux lists; `null` when it does not answer. */
+    tmux: readonly string[] | null = null;
+
     constructor() {
         this.write(join(this.repo, 'src', 'app.ts'), 'export {};\n');
         this.git('init', '-q');
@@ -131,6 +134,10 @@ export class DispatchLane {
             runtime: {
                 target: () => RUNTIME_TARGET, actions: () => resolverFor(bindingFor('dispatch-batch')),
                 accepts: (_context, parameters) => schema?.validate(parameters) === true
+            },
+            sessions: async () => {
+                if (this.tmux === null) throw new Error('Tmux session observation exited with code 1.');
+                return this.tmux;
             },
             ...overrides
         });

@@ -67,7 +67,7 @@ describe('watcher dispatch: launch and idempotency', () => {
             lane.runner.outcome = 'applied';
             lane.writeCapsule({}, {proposalId: 'prop-second'});
             const second = await lane.dispatch();
-            expect([second.status, second.reason]).toEqual(['uncertain', 'WATCH_DISPATCH_UNRESOLVED']);
+            expect([second.status, second.reason]).toEqual(['uncertain', 'WATCH_DISPATCH_SESSION_UNKNOWN']);
             expect(lane.runner.invocations.length).toBe(1);
         });
     }

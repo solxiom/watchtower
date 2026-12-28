@@ -274,8 +274,20 @@ async function survivesCtrlCDuringLaunch(): Promise<void> {
 
     expect(journal().map(({phase}) => phase)).toEqual(['prepared', 'attempted', 'uncertain']);
     const again = await firstTick();
-    expect([again.dispatch?.status, again.dispatch?.reason]).toEqual(['uncertain', 'WATCH_DISPATCH_UNRESOLVED']);
+    expect([again.dispatch?.status, again.dispatch?.reason]).toEqual(['uncertain', 'WATCH_DISPATCH_SESSION_PRESENT']);
+    expect(again.deferred).toEqual(['WATCHER_DISPATCH_DEFERRED']);
     expect(tmux('list-sessions', '-F', '#{session_name}').trim()).toBe('wtdispatch-batch-B1');
+
+    // Without its last session the server exits, and a tmux that does not answer proves nothing.
+    tmux('kill-session', '-t', '=wtdispatch-batch-B1');
+    expect((await firstTick()).dispatch?.reason).toBe('WATCH_DISPATCH_SESSION_UNKNOWN');
+    tmux('new-session', '-d', '-s', 'operator');
+    const recovered = await firstTick();
+    expect([recovered.dispatch?.status, recovered.dispatch?.reason]).toEqual(['refused', 'WATCH_DISPATCH_RECOVERED']);
+    expect(recovered.deferred).toEqual(['WATCHER_DISPATCH_DEFERRED']);
+    expect(journal().map(({phase}) => phase)).toEqual(['prepared', 'attempted', 'uncertain', 'failed']);
+    expect((await firstTick()).dispatch?.reason).toBe('WATCH_DISPATCH_PREVIOUS_ATTEMPT_FAILED');
+    expect(tmux('list-sessions', '-F', '#{session_name}').trim()).toBe('operator');
 }
 
 describe('installed wt watch dispatches a preauthorized batch', () => {
@@ -294,5 +306,5 @@ describe('installed wt watch dispatches a preauthorized batch', () => {
     it('starts one worker, journals it, and never starts a second', dispatchesOnce, TIMEOUT);
     it('records and publishes a reviewer accept appended with the CLI', acceptsReviewedBatch, TIMEOUT);
     it('dispatches what `wt coordinator dispatch` authorized', authorizesThroughTheCommand, TIMEOUT);
-    it('never repeats a launch that Ctrl-C interrupted', survivesCtrlCDuringLaunch, TIMEOUT);
+    it('never repeats a launch that Ctrl-C interrupted, and releases it once tmux lists no session', survivesCtrlCDuringLaunch, TIMEOUT);
 });

@@ -27,11 +27,16 @@ export interface WorkerLaunchInput {
     readonly checkouts: ReadonlyMap<string, string>;
 }
 
+/** One name per batch, so tmux itself refuses a second session and recovery knows which one to look for. */
+export function workerSessionName(tmuxPrefix: string, batchId: string): string {
+    return `${tmuxPrefix}-batch-${batchId}`;
+}
+
 export function workerLaunchParameters(input: WorkerLaunchInput): JsonObject {
     const {batchId, route} = input;
     const batch = input.pack.batches.get(batchId);
     const checkout = batch === undefined ? undefined : input.checkouts.get(batch.primaryRepository);
-    const session = `${input.tmuxPrefix}-batch-${batchId}`;
+    const session = workerSessionName(input.tmuxPrefix, batchId);
     if (batch === undefined || checkout === undefined || !isWorkerTargetName(batchId) || !isWorkerTargetName(session)) {
         throw new WatchDispatchRefusal('WATCH_DISPATCH_TARGET_INVALID',
             `${batchId} has no bound checkout or cannot name a tmux session.`);

@@ -6,8 +6,9 @@
  * authorization, an operator route carries the launch profile,
  * `ProposalValidator` judges the capsule against live lane state, and
  * `EffectExecutor` owns the lane lock, the journal, and the one NVB task.
- * Every gate fails closed with a named reason, and a batch whose earlier
- * dispatch succeeded or is in doubt is never launched again.
+ * Every gate fails closed with a named reason. A batch whose earlier dispatch
+ * succeeded is never launched again, and one whose dispatch is in doubt goes to
+ * `watchDispatchRecovery.ts` instead of a launch.
  */
 import type {EffectOutcome} from '../../../../contracts/effects.js';
 import type {ProposalValidationResult} from '../../../../contracts/proposals.js';
@@ -24,8 +25,9 @@ import {
 } from './watchDispatchAuthority.js';
 import {WatchDispatchRefusal, dispatchReport, type WatchDispatchReport} from './watchDispatchContracts.js';
 import {judgeDispatch, requireValid, type DispatchJudgement} from './watchDispatchJudgement.js';
-import {workerLaunchParameters, type PinnedDispatchRuntime} from './watchDispatchLaunch.js';
+import {workerLaunchParameters, workerSessionName, type PinnedDispatchRuntime} from './watchDispatchLaunch.js';
 import {findDispatchDrift, type DispatchPack} from './watchDispatchPack.js';
+import {recoverDispatch, tmuxSessions, type SessionLister} from './watchDispatchRecovery.js';
 import {readDispatchPhase} from './watchDispatchState.js';
 import type {DispatchLaneBindings} from './watchLaneBindings.js';
 
@@ -36,6 +38,8 @@ export interface WatchDispatcherOptions {
     readonly runner: EffectTaskRunner;
     readonly clock: EffectClock;
     readonly ids: EffectIdFactory;
+    /** Observes tmux for the recovery of an unproven launch; the real tmux by default. */
+    readonly sessions?: SessionLister;
 }
 
 interface Admitted {
@@ -53,11 +57,12 @@ export class WatchDispatcher {
     async dispatch(batchId: string, context: LaneRuntimeContext): Promise<WatchDispatchReport> {
         const phase = readDispatchPhase(context.laneDir, batchId);
         if (phase === 'dispatched') return dispatchReport(batchId, 'already-dispatched', null, null);
-        if (phase === 'in-doubt') {
-            return dispatchReport(batchId, 'uncertain', 'WATCH_DISPATCH_UNRESOLVED',
-                'An earlier dispatch has no proven outcome; resolve it from the effect journal and tmux before launching again.');
-        }
         try {
+            if (phase === 'in-doubt') {
+                const {bindings, clock, ids, sessions = tmuxSessions} = this.options;
+                const session = workerSessionName(bindings().tmuxPrefix, batchId);
+                return await recoverDispatch(batchId, session, context, {sessions, clock, ids});
+            }
             const pack = this.pack ??= await this.options.pack();
             return await this.apply(batchId, context, pack, await this.admit(batchId, context, pack));
         } catch (error) {
@@ -149,6 +154,7 @@ function settle(batchId: string, session: string, outcome: EffectOutcome, warnin
             return outcome.recordedOutcome.payload.phase === 'verified'
                 ? dispatchReport(batchId, 'already-dispatched', null, null)
                 : dispatchReport(batchId, 'refused', 'WATCH_DISPATCH_PREVIOUS_ATTEMPT_FAILED',
-                    'This proposal already failed to launch; a retry needs a capsule with a new proposal.');
+                    `This proposal already failed to launch. Fix the cause (the route, the account's CLI or sudo, or a leftover tmux `
+                    + `session ${session}), then run wt coordinator dispatch authorize for a new proposal.`);
     }
 }

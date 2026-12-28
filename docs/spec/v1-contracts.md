@@ -675,6 +675,14 @@ two sequences are independent and are never compared. A cursor advances only
 after the terminal outcome event is fsynced. Replay of an already completed
 idempotency key returns the recorded outcome without repeating its effect.
 
+The last effect record of an idempotency key is its outcome. A `dispatch-batch` key
+that ends in `prepared`, `attempted`, or `uncertain` may be closed by one later
+`failed` record with the same key and identity fields. The watcher appends it under
+the lane lock, only after tmux answered without listing the batch's session
+([coordinator-automation.md §14.1](coordinator-automation.md#141-preauthorized-m0-dispatch)).
+It first spends an invocation envelope the interrupted launch left. The key is never
+reused: a retry has a new proposal ID and so a new key.
+
 ## 10. Reviewer acceptance commit verification
 
 For each batch, launch journals bind one implementer session ID and one
