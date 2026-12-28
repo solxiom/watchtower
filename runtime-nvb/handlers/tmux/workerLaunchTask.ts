@@ -22,6 +22,7 @@ export interface WorkerLaunchResult {
 export interface WorkerLaunchPorts {
     readonly tmux: (args: readonly string[]) => Promise<LeafInvocationResult>;
     readonly currentUser: string;
+    readonly lane?: {laneDir: string; laneId: string};
     readonly pause: () => Promise<void>;
 }
 
@@ -31,7 +32,7 @@ const MAX_WARNING = 300;
 const SESSION_ABSENT = /can't find session|no server running|error connecting to .*\(No such file or directory\)/u;
 
 export async function launchWorker(request: WorkerLaunchRequest, ports: WorkerLaunchPorts): Promise<WorkerLaunchResult> {
-    const started = await ports.tmux(workerSessionArguments(request, ports.currentUser));
+    const started = await ports.tmux(workerSessionArguments(request, ports.currentUser, ports.lane));
     if (started.outcome === 'cancelled') throw new Error('WORKER_LAUNCH_CANCELLED');
     if (started.outcome === 'failed') {
         if (started.exitCode === null) throw new Error('WORKER_LAUNCH_UNKNOWN');

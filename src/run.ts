@@ -8,6 +8,7 @@ import {readFile} from "fs/promises";
 import {WatchtowerError} from './contracts/index.js';
 import {buildCommandError, renderError} from './foundation/presentation/index.js';
 import {validateRawReadCommandArguments} from './commands/shared/readCommandOptions.js';
+import {validateRawWorkerEventArguments} from './commands/worker/workerEventOptions.js';
 
 const cliRootPath = dirname(fileURLToPath(import.meta.url));
 
@@ -64,6 +65,7 @@ export async function createCli() {
 export async function run({args = process.argv.slice(2)}: { args?: string[] } = {}): Promise<void> {
     try {
         if (await renderStaticHelp(args)) return;
+        validateRawWorkerEventArguments(args);
         const cli = await createCli();
         await cli.run({args});
     } catch (error) {

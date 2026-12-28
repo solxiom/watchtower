@@ -20,6 +20,7 @@ const TOP_LEVEL_COMMAND_GROUPS = [
     'doctor',
     'version',
     'events',
+    'worker',
     'batch',
     'coordinator',
     'shared'

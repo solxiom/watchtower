@@ -1,0 +1,54 @@
+{
+  "name": "worker",
+  "group": "basic",
+  "summary": "Append a durable worker lifecycle event.",
+  "description": "Record one worker outcome in the selected lane journal under its mutation lock.",
+  "usage": "wt worker event append --type=<handoff|blocked|accept|reject> --role=<implementer|reviewer> --batch=<id> --session=<id> [--commits=<json>] [--workspace=<path>] [--lane=<slug-or-uuid>] [--json] [--no-color]",
+  "flags": [
+    {
+      "name": "type",
+      "description": "Worker outcome.",
+      "optional": false
+    },
+    {
+      "name": "role",
+      "description": "Worker role.",
+      "optional": false
+    },
+    {
+      "name": "batch",
+      "description": "Batch identifier.",
+      "optional": false
+    },
+    {
+      "name": "session",
+      "description": "Worker session identifier.",
+      "optional": false
+    },
+    {
+      "name": "commits",
+      "description": "JSON map of full acceptance commit hashes.",
+      "optional": true
+    },
+    {
+      "name": "workspace",
+      "description": "Resolve an existing workspace.",
+      "optional": true
+    },
+    {
+      "name": "lane",
+      "description": "Select a relevant lane by slug or ID.",
+      "optional": true
+    },
+    {
+      "name": "json",
+      "description": "Emit the versioned command result.",
+      "optional": true
+    },
+    {
+      "name": "no-color",
+      "description": "Disable ANSI color.",
+      "optional": true
+    }
+  ]
+}

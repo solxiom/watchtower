@@ -94,3 +94,5 @@ export type {
     AmendmentRequestInput, AskRequest, PreparedAttachment, PreparedAttachmentResult,
     SessionCommandQuery, SessionEntryRequest
 } from './coordinator/index.js';
+
+export {WorkerEventWriter} from './workerEvents/index.js';

@@ -15,7 +15,7 @@ const FORBIDDEN_FLAT_LANE_DIRS = ['laneStore', 'transactionalWriter', 'coordinat
  * them, and FR-38 fixes the top-level foundation directories, so the capsule
  * lives here and is held to the same structural rules as its siblings.
  */
-const SUB_CAPSULES = ['store', 'writer', 'coordinator', 'init'] as const;
+const SUB_CAPSULES = ['store', 'writer', 'coordinator', 'init', 'workerEvents'] as const;
 
 describe('lane capability tree inventory (FR-34)', () => {
     it('nests store, writer, coordinator, and init under lane/', () => {

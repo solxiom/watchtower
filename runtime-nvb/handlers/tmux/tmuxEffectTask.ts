@@ -48,7 +48,7 @@ export async function runTmuxTask(input: unknown): Promise<TmuxTaskResult | Work
     if (isWorkerLaunchRequest(input)) {
         try {
             return await launchWorker(input, {
-                tmux: tmuxLeaf(), currentUser: userInfo().username, pause: () => delay(LAUNCH_CHECK_INTERVAL_MS)
+                tmux: tmuxLeaf(), lane: runtimeContext(), currentUser: userInfo().username, pause: () => delay(LAUNCH_CHECK_INTERVAL_MS)
             });
         } catch (error) {
             return failure(null, error instanceof Error ? error.message : 'TMUX_TASK_FAILED');

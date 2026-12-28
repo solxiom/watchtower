@@ -50,6 +50,14 @@ describe('dispatch-worker command', () => {
         ]);
     });
 
+    it('provides a concrete event footer for the dispatched lane and session', () => {
+        const args = workerSessionArguments(REQUEST, 'operator', {
+            laneDir: '/work/home/.watchtower/lanes/msp', laneId: '11111111-1111-4111-8111-111111111111'
+        });
+        expect(args.at(-1)).toContain("Run the following as the lane-owning account operator.");
+        expect(args.at(-1)).toContain("wt worker event append --workspace='/work/home/.watchtower/lanes/msp' --lane=11111111-1111-4111-8111-111111111111 --role=implementer --batch=MSP-01 --session=msp-batch-MSP-01 --type=handoff --json");
+    });
+
     it('accepts exactly what its schema accepts', () => {
         const input = schema('tmuxEffectInput.schema.json');
         const invalid: readonly Record<string, unknown>[] = [

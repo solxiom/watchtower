@@ -29,6 +29,7 @@ interface Tick {
     readonly readySet: {readonly classification: string};
     readonly dispatch: {readonly batchId: string; readonly status: string; readonly reason: string | null; readonly detail: string | null} | null;
     readonly deferred: readonly string[];
+    readonly poll?: {readonly outcome: string; readonly enqueued: number; readonly worker: {readonly scanned: number}};
 }
 
 let installed: InstalledPrefix;
@@ -129,6 +130,28 @@ async function refusesWithoutCapsule(): Promise<void> {
     expect(tmux('list-sessions')).toBe('');
 }
 
+async function ingestsWorkerAppend(): Promise<void> {
+    const result = spawnSync(join(installed.prefix, 'bin', 'wt'), ['worker', 'event', 'append', '--lane=dispatch-lane',
+        '--type=reject', '--role=reviewer', '--batch=B1', '--session=review-1', '--json'],
+        {cwd: fixture.controlHome, env: environment(), encoding: 'utf8'});
+    expect(result.status).withContext(result.stderr).toBe(0);
+    const appended = JSON.parse(result.stdout).data;
+    expect(appended).toEqual(jasmine.objectContaining({type: 'reject', sequence: 0}));
+    const tick = await firstTick();
+    expect(tick.poll).withContext(JSON.stringify(tick)).toEqual(jasmine.objectContaining({outcome: 'ingested', enqueued: 1}));
+    expect(tick.poll?.worker.scanned).toBe(1);
+    const queue = JSON.parse(readFileSync(join(laneDir, 'coordinator', 'queue.json'), 'utf8'));
+    expect(queue.entries[0].trigger).toEqual(jasmine.objectContaining({eventId: appended.eventId, batchId: 'B1', eventType: 'reject'}));
+
+    const version = JSON.parse(readFileSync(DIST_MANIFEST, 'utf8')).runtimeVersion;
+    const leaf = join(fixture.dataHome, 'runtimes', version, 'runtime-nvb', 'leaves', 'coordinatorWorkerEvent.sh');
+    const env = {...environment(), PATH: `${join(installed.prefix, 'bin')}:${environment().PATH}`};
+    const leafResult = spawnSync(leaf, ['--lane=dispatch-lane', '--type=blocked', '--role=reviewer',
+        '--batch=B1', '--session=review-2', '--json'], {cwd: fixture.controlHome, env, encoding: 'utf8'});
+    expect(leafResult.status).withContext(leafResult.stderr).toBe(0);
+    expect(JSON.parse(leafResult.stdout).data).toEqual(jasmine.objectContaining({type: 'blocked', sequence: 1}));
+}
+
 async function dispatchesOnce(): Promise<void> {
     await authorize();
     const tick = await firstTick();
@@ -215,6 +238,7 @@ describe('installed wt watch dispatches a preauthorized batch', () => {
     afterEach(removeLane);
     afterAll(() => { if (installed !== undefined) removeInstalledPrefix(installed); });
 
+    it('ingests a CLI worker append on the staged runtime', ingestsWorkerAppend, TIMEOUT);
     it('refuses with a named reason and keeps the deferral without a capsule', refusesWithoutCapsule, TIMEOUT);
     it('starts one worker, journals it, and never starts a second', dispatchesOnce, TIMEOUT);
     it('dispatches what `wt coordinator dispatch` authorized', authorizesThroughTheCommand, TIMEOUT);

@@ -36,17 +36,18 @@ export function isWorkerLaunchRequest(value: unknown): value is WorkerLaunchRequ
 }
 
 /** Arguments for the `tmux.command` leaf that start the worker detached. */
-export function workerSessionArguments(request: WorkerLaunchRequest, currentUser: string): readonly string[] {
+export function workerSessionArguments(request: WorkerLaunchRequest, currentUser: string, lane?: {laneDir: string; laneId: string}): readonly string[] {
     const account = request.osUser === currentUser ? [] : ['sudo', '-n', '-H', '-u', request.osUser, '--'];
     return [
         'new-session', '-d', '-s', request.session, '-c', request.checkout,
-        ...account, 'bash', '-lic', LOGIN_SCRIPT, 'wt-worker', request.checkout, ...agentCommand(request)
+        ...account, 'bash', '-lic', LOGIN_SCRIPT, 'wt-worker', request.checkout, ...agentCommand(request, currentUser, lane)
     ];
 }
 
-function agentCommand(request: WorkerLaunchRequest): readonly string[] {
+function agentCommand(request: WorkerLaunchRequest, currentUser: string, lane?: {laneDir: string; laneId: string}): readonly string[] {
     const prompt = `Implement Watchtower work batch ${request.batchId}. `
-        + `Read the work brief at ${request.workBrief} first and follow it exactly.`;
+        + `Read the work brief at ${request.workBrief} first and follow it exactly.`
+        + (lane === undefined ? '' : workerEventFooter(request, currentUser, lane));
     return request.cliAdapterId === 'codex-cli'
         ? ['codex', '-m', request.model, '-c', `model_reasoning_effort="${request.effort}"`, prompt]
         : ['claude', '--model', request.model, '--effort', request.effort, prompt];
@@ -54,4 +55,13 @@ function agentCommand(request: WorkerLaunchRequest): readonly string[] {
 
 function isSafePath(value: unknown): value is string {
     return typeof value === 'string' && SAFE_PATH.test(value) && !value.split('/').includes('..');
+}
+
+function workerEventFooter(request: WorkerLaunchRequest, currentUser: string, lane: {laneDir: string; laneId: string}): string {
+    if (!isSafePath(lane.laneDir) || !/^[a-f0-9-]{36}$/iu.test(lane.laneId)) throw new Error('WORKER_LANE_INVALID');
+    const command = `wt worker event append --workspace='${lane.laneDir}' --lane=${lane.laneId} `
+        + `--role=implementer --batch=${request.batchId} --session=${request.session}`;
+    const account = request.osUser === currentUser ? '' : ` Run the following as the lane-owning account ${currentUser}.`;
+    return `${account} When finished, record exactly one outcome using ${command} --type=handoff --json. `
+        + `If blocked, use the same command with --type=blocked instead.`;
 }

@@ -22,7 +22,7 @@ wt version --json
 ```
 
 Confirm `cliVersion`, `runtimeVersion`, and `knowledgeVersion` are present.
-Use the reported `runtimeVersion` (currently `0.1.4` for the packaged tree) in
+Use the reported `runtimeVersion` (currently `0.1.5` for the packaged runtime) in
 the `--runtime=` flag below — it must match `dist/runtime/manifest.json` after
 `nvb dist`.
 
@@ -40,7 +40,7 @@ wt init <lane-slug> \
   --impl-pack=<path-to-pack> \
   --coordinator-routing=<path-to-routing.json> \
   --scope=<path-to-scope.json> \
-  --runtime=0.1.4
+  --runtime=0.1.5
 ```
 
 The `--runtime` value must equal the `runtimeVersion` field from `wt version
@@ -112,3 +112,24 @@ import them; create a new `wt init` lane instead.
 - [v1.0.0 release notes](release-notes/v1.0.0.md)
 - [coordinator automation spec](spec/coordinator-automation.md)
 - [operator session spec](spec/operator-session.md)
+
+### Record a worker outcome
+
+A dispatched implementer receives a footer with its exact lane, batch and session.
+Run the supplied invocation once when finishing, using the lane-owning Unix
+account (or an already-authorized delegation to it), for example:
+
+```sh
+wt worker event append --workspace=/work/home --lane=my-lane --type=handoff \
+  --role=implementer --batch=B01 --session=my-lane-batch-B01 --json
+```
+
+Use `blocked` for a blocker. Reviewers use `--role=reviewer` and `--type=accept`,
+`reject` or `blocked`. An accept can include `--commits='{ "repo": "<full Git hash>" }'`.
+The packaged `runtime-nvb/leaves/coordinatorWorkerEvent.sh` takes the same flags
+(without `wt worker event append`). It delegates to `wt` on PATH. The imported
+legacy `coordinator-worker-event.sh` guide is superseded by this command.
+For an existing lane, first stage the packaged 0.1.5 runtime and compatible
+knowledge manifest using the first-init procedure above (an accepted pack supports
+`wt init … --runtime=0.1.5 --dry-run`). Then preview `wt upgrade --lane=<slug>
+--to=0.1.5` and apply with `--apply` to receive the dispatch footer.

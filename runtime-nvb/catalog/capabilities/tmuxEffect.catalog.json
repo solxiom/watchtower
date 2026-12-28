@@ -14,6 +14,12 @@
       "mode": "0555",
       "path": "./leaves/tmuxCommand.sh",
       "sha256": "sha256:f405d7f4a1c2948d50bc157359d9dd916ce784e047d2c9d363c03709a994cfb7"
+    },
+    "worker.event": {
+      "executable": true,
+      "mode": "0555",
+      "path": "./leaves/coordinatorWorkerEvent.sh",
+      "sha256": "sha256:7e70271a8adfa192c121c2f6507b0fe32c542a873dbbe302976589782a7fa59d"
     }
   },
   "schemaVersion": 1,
