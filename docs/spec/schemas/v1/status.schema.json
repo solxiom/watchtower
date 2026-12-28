@@ -9,7 +9,7 @@
       "type": "object",
       "required": [
         "schemaVersion", "lane", "repositories", "lifecycle", "health", "packIntegrity", "workerSessions", "watcher", "coordinator",
-        "latestEvent", "batchProgress", "relatedLanes", "conflicts", "runtime", "diagnostics"
+        "latestEvent", "batchProgress", "activeBatch", "batchWorkers", "batches", "relatedLanes", "conflicts", "runtime", "diagnostics"
       ],
       "properties": {
         "schemaVersion": {"const": 1},
@@ -23,6 +23,9 @@
         "coordinator": {"$ref": "#/$defs/statusCoordinator"},
         "latestEvent": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/statusEvent"}]},
         "batchProgress": {"$ref": "#/$defs/statusBatchProgress"},
+        "activeBatch": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/statusActiveBatch"}]},
+        "batchWorkers": {"type": "array", "items": {"$ref": "#/$defs/statusBatchWorker"}},
+        "batches": {"type": "array", "items": {"$ref": "#/$defs/statusBatch"}},
         "relatedLanes": {"type": "array", "items": {"$ref": "#/$defs/statusRelatedLane"}},
         "conflicts": {"type": "array", "items": {"$ref": "#/$defs/statusConflict"}},
         "runtime": {"$ref": "#/$defs/statusRuntime"},
@@ -84,7 +87,7 @@
           "SOURCE_BASELINE_UNAVAILABLE", "SOURCE_BASELINE_UNRELATED",
           "SOURCE_BASELINE_OPTIONAL_UNAVAILABLE", "MEMBERSHIP_INDEX_STALE", "REPOSITORY_UNAVAILABLE",
           "CONFLICT_OBSERVATION_INCOMPLETE", "WRITABLE_CONFLICT", "PROOF_RESOURCE_CONFLICTS_UNAVAILABLE",
-          "LANE_BUSY", "TMUX_UNAVAILABLE", "WATCHER_MISSING",
+          "LANE_BUSY", "PACK_INDEX_UNAVAILABLE", "EFFECT_JOURNAL_UNAVAILABLE", "DISPATCH_UNRESOLVED", "TMUX_UNAVAILABLE", "TMUX_OBSERVATION_PARTIAL", "WATCHER_MISSING",
           "WATCHER_HEARTBEAT_ABSENT", "WATCHER_HEARTBEAT_INVALID", "WATCHER_STALE",
           "WORKER_SESSION_MISSING", "DURABLE_EVENT_CORRUPT", "DURABLE_EVENT_REJECTED", "PENDING_WORKER_EVENT",
           "RUNTIME_INTEGRITY_UNAVAILABLE"
@@ -110,7 +113,7 @@
               "SOURCE_BASELINE_UNRELATED", "SOURCE_BASELINE_OPTIONAL_UNAVAILABLE", "MEMBERSHIP_INDEX_STALE",
               "REPOSITORY_UNAVAILABLE", "CONFLICT_OBSERVATION_INCOMPLETE", "WRITABLE_CONFLICT",
               "PROOF_RESOURCE_CONFLICTS_UNAVAILABLE", "LANE_BUSY",
-              "TMUX_UNAVAILABLE", "WATCHER_MISSING", "WATCHER_HEARTBEAT_ABSENT",
+              "PACK_INDEX_UNAVAILABLE", "EFFECT_JOURNAL_UNAVAILABLE", "DISPATCH_UNRESOLVED", "TMUX_UNAVAILABLE", "TMUX_OBSERVATION_PARTIAL", "WATCHER_MISSING", "WATCHER_HEARTBEAT_ABSENT",
               "WATCHER_HEARTBEAT_INVALID", "WATCHER_STALE", "WORKER_SESSION_MISSING",
               "DURABLE_EVENT_CORRUPT", "DURABLE_EVENT_REJECTED", "PENDING_WORKER_EVENT",
               "RUNTIME_INTEGRITY_UNAVAILABLE"

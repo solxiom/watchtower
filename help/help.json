@@ -48,7 +48,7 @@
     {
       "name": "status",
       "group": "basic",
-      "summary": "Report one lane's validated health, runtime observations, events, and conflicts without repair.",
+      "summary": "Show one lane's pack progress, active batch, managed workers, health, and conflicts without repair.",
       "usage": "wt status [--workspace=<path>] [--lane=<slug-or-uuid>] [--initiative=<id>] [--json] [--no-color] [--verbose]"
     },
     {

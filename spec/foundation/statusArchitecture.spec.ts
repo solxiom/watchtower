@@ -17,10 +17,14 @@ const L4_RUNTIME_SUBCAPSULE = /from\s+['"]\.\.\/runtime\/(catalog|distribution|k
 const OWNED_MODULE_LIMIT = 200;
 
 describe('status domain inventory (FR-17)', () => {
-    it('owns exactly twenty-two modules plus the barrel', () => {
+    it('owns exactly twenty-seven modules plus the barrel', () => {
         const modules = OWNED_MODULES.map((file) => relative(STATUS_DIR, file)).sort();
         expect(modules).toEqual([
             'StatusAcceptedInputInspector.ts',
+            'StatusActiveBatch.ts',
+            'StatusBatchDashboard.ts',
+            'StatusBatchRollup.ts',
+            'StatusBatchWorkers.ts',
             'StatusConflictInspector.ts',
             'StatusEventProjection.ts',
             'StatusLaneInputReader.ts',
@@ -37,6 +41,7 @@ describe('status domain inventory (FR-17)', () => {
             'StatusRuntimeInventory.ts',
             'StatusSourceBaselineInspector.ts',
             'index.ts',
+            'statusBatchEvidence.ts',
             'statusHealth.ts',
             'statusLaneTypes.ts',
             'statusPackRecordProjection.ts',

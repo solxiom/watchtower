@@ -19,7 +19,8 @@ describe('wt status real CLI proof', function () {
             const json = cli(fixture.controlHome, fixture.dataHome, tools, ['--json']);
             const verbose = cli(fixture.controlHome, fixture.dataHome, tools, ['--json', '--verbose']);
             const unavailable = cli(fixture.controlHome, fixture.dataHome, tmuxOnly, ['--json']);
-            expect(normal.status).toBe(0); expect(normal.stdout).toContain('"slug": "lane-a"');
+            expect(normal.status).toBe(0); expect(normal.stdout).toContain('lane-a');
+            expect(normal.stdout).toContain('Pack progress: unavailable'); expect(normal.stdout).not.toContain('"slug"');
             expect(json.status).toBe(0); expect(JSON.parse(json.stdout).data.runtime.available).toBeFalse();
             expect(verbose.status).toBe(0); expect(JSON.parse(verbose.stdout).data.diagnostics.rejectedEventCount).toBe(0);
             expect(JSON.parse(unavailable.stdout).data.health.warnings

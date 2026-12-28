@@ -82,7 +82,7 @@ export type {
 } from './doctorModels.js';
 export type {
     LaneStatusV1,
-    StatusBatchProgress,
+    StatusActiveBatchView, StatusBatchPhase, StatusBatchProgress, StatusBatchView, StatusBatchWorker,
     StatusConflictView,
     StatusCoordinatorView,
     StatusDiagnostics,

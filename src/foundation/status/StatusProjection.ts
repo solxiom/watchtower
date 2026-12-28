@@ -2,6 +2,8 @@ import type {LaneStatusV1, StatusWarningCode} from '../../contracts/index.js';
 import {LaneStateProjectionReader} from '../read/index.js';
 import {RelevantLaneDiscovery} from '../discovery/index.js';
 import {selectLane} from '../discovery/index.js';
+import {StatusBatchDashboard} from './StatusBatchDashboard.js';
+import type {StatusBatchEvidenceSource} from './statusBatchEvidence.js';
 import {StatusConflictInspector, type StatusConflictInspectorOptions} from './StatusConflictInspector.js';
 import {StatusEventProjection} from './StatusEventProjection.js';
 import {StatusLaneInputReader} from './StatusLaneInputReader.js';
@@ -21,6 +23,8 @@ export interface StatusProjectionOptions extends StatusLiveObserverOptions, Stat
     readonly live?: StatusLiveObserver; readonly stateReader?: LaneStateProjectionReader;
     readonly conflicts?: StatusConflictInspector; readonly events?: StatusEventProjection;
     readonly packIntegrity?: StatusPackIntegritySource; readonly runtime?: StatusRuntimeSource;
+    /** Pack-index and effect-journal evidence; without it batch progress is reported unavailable. */
+    readonly batches?: StatusBatchEvidenceSource;
 }
 
 export class StatusProjection {
@@ -32,6 +36,7 @@ export class StatusProjection {
     private readonly eventProjection: StatusEventProjection;
     private readonly packIntegrity: StatusPackIntegritySource;
     private readonly runtime: StatusRuntimeSource;
+    private readonly batchDashboard: StatusBatchDashboard;
 
     constructor(options: StatusProjectionOptions = {}) {
         this.discovery = options.discovery ?? new RelevantLaneDiscovery();
@@ -42,6 +47,7 @@ export class StatusProjection {
         this.eventProjection = options.events ?? new StatusEventProjection();
         this.packIntegrity = options.packIntegrity ?? new StatusPackIntegrity();
         this.runtime = options.runtime ?? new StatusRuntimeInventory();
+        this.batchDashboard = new StatusBatchDashboard(options.batches);
     }
 
     async project(query: StatusProjectionQuery): Promise<LaneStatusV1> {
@@ -64,11 +70,13 @@ export class StatusProjection {
         if (this.live.isLaneBusy(lane.laneDir)) warnings.push('LANE_BUSY');
         const journal = this.inputs.readEvents(lane.laneDir, warnings);
         const expected = this.live.sessionNames(prefix, lane.slug);
-        const event = this.eventProjection.project(journal.records, lane.laneId, expected, warnings);
+        const event = this.eventProjection.project(journal.records, lane.laneId, expected, warnings, prefix);
         const sessions = await this.live.observeSessions(lane.controlHome, query.environment?.PATH, expected, warnings);
         const heartbeat = this.live.observeHeartbeat(lane.laneDir);
         watcherWarnings(state.lifecycle, sessions.watcherPresent, heartbeat.status, warnings);
-        this.eventProjection.workerWarnings(state.lifecycle, state.activeBatch, event.latest, sessions, warnings);
+        this.eventProjection.workerWarnings(state.lifecycle, state.activeBatch, event.latest, sessions, warnings, prefix);
+        const batches = await this.batchDashboard.project({lane, prefix, declaredBatch: state.activeBatch,
+            events: event.qualified, sessionNames: sessions.names}, warnings);
         const runtime = this.runtime.observe(configuredRuntime, warnings);
         const result: LaneStatusV1 = {schemaVersion: 1,
             lane: {id: lane.laneId, slug: lane.slug, initiativeId: lane.initiativeId,
@@ -78,7 +86,7 @@ export class StatusProjection {
             workerSessions: workerSessionViews(sessions), watcher: {running: sessions.watcherPresent,
                 heartbeatStatus: heartbeat.status, lastHeartbeatAt: heartbeat.lastHeartbeatAt},
             coordinator: {status: 'unavailable'}, latestEvent: event.view,
-            batchProgress: {accepted: null, total: null}, relatedLanes: relatedLaneViews(lane),
+            ...batches, relatedLanes: relatedLaneViews(lane),
             conflicts, runtime, diagnostics: null};
         return query.verbose ? {...result, diagnostics: {workspaceResolution: relevant.workspace.resolution,
             relevantLaneCount: relevant.lanes.length, membershipWarningCount: relevant.warnings.length,

@@ -1,5 +1,6 @@
 export {StatusProjection} from './StatusProjection.js';
 export type {StatusProjectionOptions, StatusProjectionQuery} from './StatusProjection.js';
+export type {StatusBatchEvidence, StatusBatchEvidenceSource, StatusBatchGraph} from './statusBatchEvidence.js';
 export {deriveStatusHealth} from './statusHealth.js';
 export type {StatusHealthInput} from './statusHealth.js';
 export {StatusEventProjection} from './StatusEventProjection.js';

@@ -7,3 +7,5 @@ export {OperatorDraftStore} from './OperatorDraftStore.js';
 export type {OperatorDraftStoreOptions} from './OperatorDraftStore.js';
 export {OperatorHistoryCache} from './OperatorHistoryCache.js';
 export type {OperatorHistoryCacheOptions} from './OperatorHistoryCache.js';
+export {renderLaneStatus} from './statusPresenter.js';
+export type {StatusRenderOptions} from './statusPresenter.js';
