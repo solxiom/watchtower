@@ -12,18 +12,21 @@
  */
 import {createRequire} from 'node:module';
 import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {LaneTaskRuntimeError} from '../../../contracts/taskRuntime.js';
 import type {RuntimeFileSystem} from './runtimeFileSystem.js';
 
 const BUILDER_PACKAGE = '@nirvana/builder';
 const RUNNER_SCRIPT = join('bin', 'nvb.js');
 
-/** The exact executable pair used to start a pinned NVB target. */
+/** The exact installed files used to start a pinned NVB target. */
 export interface NvbRunnerBinding {
     /** Absolute Node executable running this process. */
     readonly nodeExecutable: string;
     /** Absolute NVB runner script inside the installed closure. */
     readonly runnerScript: string;
+    /** Absolute module preloaded so staged handlers import from the installed closure. */
+    readonly closurePreload: string;
 }
 
 export type BuilderEntryResolver = () => string;
@@ -32,7 +35,7 @@ export type BuilderEntryResolver = () => string;
 export function resolvePackagedNvbRunner(
     files: RuntimeFileSystem,
     nodeExecutable: string,
-    resolveBuilderEntry: BuilderEntryResolver = defaultBuilderEntry
+    resolveBuilderEntry: BuilderEntryResolver = packagedBuilderEntry
 ): NvbRunnerBinding {
     let entry: string;
     try {
@@ -47,10 +50,15 @@ export function resolvePackagedNvbRunner(
     if (files.observe(nodeExecutable).kind !== 'file') {
         throw unavailable('node', 'The Node executable running this process cannot be resolved.');
     }
-    return {nodeExecutable, runnerScript};
+    const closurePreload = fileURLToPath(new URL('./runtimeClosurePreload.js', import.meta.url));
+    if (files.observe(closurePreload).kind !== 'file') {
+        throw unavailable('runtimeClosurePreload', 'The installed Watchtower package is missing its runtime closure preload.');
+    }
+    return {nodeExecutable, runnerScript, closurePreload};
 }
 
-function defaultBuilderEntry(): string {
+/** The NVB builder entry of the dependency closure this module was installed with. */
+export function packagedBuilderEntry(): string {
     return createRequire(import.meta.url).resolve(BUILDER_PACKAGE);
 }
 

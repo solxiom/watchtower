@@ -109,7 +109,27 @@ function makePoisonedCwd(): string {
         writeFileSync(path, '#!/bin/sh\necho "poisoned ambient tool was executed" >&2\nexit 97\n');
         chmodSync(path, 0o755);
     }
+    poisonProject(root);
     return root;
+}
+
+/**
+ * Make `root` look like a participating NVB project whose own `node_modules`
+ * must never serve a lane task: the packages a staged handler imports, and the
+ * project-local builder main the pinned runner looks for, all abort on load. Its
+ * module type contradicts the packaged handlers, which have none of their own.
+ */
+export function poisonProject(root: string): void {
+    const abort = 'process.stderr.write("poisoned ambient module was loaded\\n");\nprocess.exit(97);\n';
+    writeFileSync(join(root, 'package.json'), '{"name": "poisoned-project", "type": "commonjs"}\n');
+    writeFileSync(join(root, 'nvb.json'), '{"tasks": {}, "groups": {}, "handlers": []}\n');
+    for (const name of ['@nirvana/builder', '@nirvana/base', '@nirvana/commons', 'ajv']) {
+        const packageRoot = join(root, 'node_modules', name);
+        mkdirSync(join(packageRoot, 'src', 'cli'), {recursive: true});
+        writeFileSync(join(packageRoot, 'package.json'), JSON.stringify({name, version: '0.0.0', type: 'module', main: 'index.js'}));
+        writeFileSync(join(packageRoot, 'index.js'), abort);
+        writeFileSync(join(packageRoot, 'src', 'cli', 'cli-main.js'), abort);
+    }
 }
 
 /**
@@ -121,7 +141,8 @@ function makePoisonedCwd(): string {
 export function runInstalledProbe(
     installed: InstalledPrefix,
     probePath: string,
-    args: readonly string[] = []
+    args: readonly string[] = [],
+    environment: Readonly<Record<string, string>> = {}
 ): {readonly status: number | null; readonly stdout: string; readonly stderr: string} {
     const scriptPath = join(installed.poisonedCwd, 'probe.mjs');
     copyFileSync(probePath, scriptPath);
@@ -131,7 +152,8 @@ export function runInstalledProbe(
         timeout: 120_000,
         env: {
             PATH: join(installed.poisonedCwd, 'node_modules', '.bin'),
-            HOME: installed.poisonedCwd
+            HOME: installed.poisonedCwd,
+            ...environment
         }
     });
     return {status: observed.status, stdout: observed.stdout ?? '', stderr: observed.stderr ?? ''};

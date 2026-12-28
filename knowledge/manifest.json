@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "manifestId": "watchtower-knowledge/v1",
-  "knowledgeVersion": "0.1.0",
-  "compatibleRuntimeVersions": ["0.1.0"],
+  "knowledgeVersion": "0.1.2",
+  "compatibleRuntimeVersions": ["0.1.0", "0.1.1", "0.1.2"],
   "provenance": {
     "repository": "implementation-lane-coordinator",
     "commit": "a12be396063c00086509f61ab2b584cbc4a97766",

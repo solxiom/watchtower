@@ -372,6 +372,19 @@ environment allowlisting, stdin/PTY behavior, and signal forwarding.
 Insecure environment inheritance or broken signal behavior is not an
 acceptable fallback.
 
+The staged runtime root carries no `node_modules`. The adapter therefore
+preloads one module from the installed Watchtower package into the NVB child
+(`node --import=<preload> <runner> ...`). For modules under `WT_RUNTIME_ROOT` it
+resolves package imports against the installed package's §3.4 dependency
+closure, with no fallback to the ancestors of the runtime root, the task `cwd`,
+or `PATH`, and it loads the staged `.js` files as ECMAScript modules whatever an
+ancestor `package.json` declares. It also keeps the pinned runner on its own
+implementation: the pinned `@nirvana/builder` otherwise hands control to a
+`@nirvana/builder` found in the participating repository's `node_modules` and
+offers no option to prevent it (`NIRVANA_API_GAP`). The preload is an argument,
+not an environment variable, so the child environment stays exactly the
+`docs/spec/v1.md` §12 allowlist and nothing is inherited by leaf processes.
+
 ### 4.6 Task handlers
 
 Each handler extends the public Nirvana `TaskHandler` export and owns one

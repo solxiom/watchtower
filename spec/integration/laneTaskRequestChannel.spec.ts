@@ -23,6 +23,8 @@ import {NirvanaProcessInvoker} from '../../src/foundation/runtime/leaf/NirvanaPr
 import {planLaneTaskInvocation} from '../../src/foundation/task/runtime/laneTaskInvocationPlan.js';
 import {encodeTaskRequest} from '../../src/foundation/task/runtime/laneTaskRequest.js';
 import {NvbRunOutputReader} from '../../src/foundation/task/runtime/nvbRunOutput.js';
+import {resolvePackagedNvbRunner} from '../../src/foundation/task/runtime/packagedNvbRunner.js';
+import {nodeRuntimeFileSystem} from '../../src/foundation/task/runtime/runtimeFileSystem.js';
 import type {JsonValue} from '../../src/foundation/schemaComposition/schemaCompositionContracts.js';
 
 const TASK_ID = 'wt:probe:echo';
@@ -46,10 +48,6 @@ interface Target {
     readonly root: string;
     readonly configTarget: string;
     readonly moduleTarget: string;
-}
-
-function builderEntry(): string {
-    return join(dirname(createRequire(import.meta.url).resolve('@nirvana/builder')), 'bin', 'nvb.js');
 }
 
 /** A scratch NVB target whose handler echoes what the pinned channel delivered. */
@@ -115,14 +113,15 @@ async function runWith(target: Target, request: JsonValue): Promise<RunObservati
     const notBefore = new Date().toISOString();
     const reader = new NvbRunOutputReader({taskId: TASK_ID, workingDirectory: target.root, notBefore});
     const outcome = await new NirvanaProcessInvoker().invoke(planLaneTaskInvocation({
-        runner: {nodeExecutable: process.execPath, runnerScript: builderEntry()},
+        runner: resolvePackagedNvbRunner(nodeRuntimeFileSystem, process.execPath),
         target: {
             catalogId: 'scratch', catalogSha256: `sha256:${'0'.repeat(64)}`, profile: 'scratch',
             configTarget: target.configTarget, moduleTarget: target.moduleTarget
         },
         taskId: TASK_ID,
         workingDirectory: target.root,
-        environment: {PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? target.root},
+        environment: {PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? target.root,
+            WT_RUNTIME_ROOT: target.root},
         requestArgument: encodeTaskRequest(request, TASK_ID),
         invocationEnvelope: undefined,
         cancellation: undefined,

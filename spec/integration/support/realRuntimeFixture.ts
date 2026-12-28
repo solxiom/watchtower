@@ -218,7 +218,8 @@ export function runnerFor(fixture: Fixture, processes: RuntimeProcessInvoker): N
     return new NirvanaLaneTaskRunner({
         runtimeRoots, pins, identity: new StubIdentityReader(), files: nodeRuntimeFileSystem, processes,
         now: () => new Date(NOT_BEFORE),
-        runner: {nodeExecutable: process.execPath, runnerScript: join(fixture.catalogDirectory, 'x.js')}
+        runner: {nodeExecutable: process.execPath, runnerScript: join(fixture.catalogDirectory, 'x.js'),
+            closurePreload: join(fixture.catalogDirectory, 'preload.js')}
     });
 }
 

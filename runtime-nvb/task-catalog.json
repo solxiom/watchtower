@@ -98,12 +98,13 @@
     }
   },
   "minimumRuntime": {
-    "cliVersion": "0.1.0",
+    "cliVersion": "0.1.2",
     "nodeVersion": "26.4.0"
   },
   "profiles": {
     "implementation-v1": {
       "taskIds": [
+        "wt:coordinator:poll-triggers",
         "wt:git:publish-commits",
         "wt:git:record-acceptance",
         "wt:index:apply",

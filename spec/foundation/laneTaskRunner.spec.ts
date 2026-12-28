@@ -29,7 +29,7 @@ describe('lane task runner pinned target', () => {
         const request = processes.lastRequest;
         expect(request.executable).toBe(RUNNER.nodeExecutable);
         expect(request.args).toEqual([
-            RUNNER.runnerScript, TASK_ID, '--events-json', '--result-json',
+            `--import=file://${RUNNER.closurePreload}`, RUNNER.runnerScript, TASK_ID, '--events-json', '--result-json',
             `--cwd=${CONTROL_HOME}`, `--jsonfile=${CONFIG_TARGET}`, `--jsfile=${MODULE_TARGET}`, '--series',
             `${TASK_REQUEST_FLAG}=${encodedRequest(TASK_REQUEST)}`
         ]);

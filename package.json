@@ -1,6 +1,6 @@
 {
   "name": "watchtower",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "watchtower — a Nirvana-based CLI.",
   "type": "module",
   "bin": {

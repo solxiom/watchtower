@@ -3,6 +3,7 @@
   "profileId": "implementation-v1",
   "schemaVersion": 1,
   "taskIds": [
+    "wt:coordinator:poll-triggers",
     "wt:git:publish-commits",
     "wt:git:record-acceptance",
     "wt:index:apply",

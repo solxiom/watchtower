@@ -15,8 +15,10 @@
  */
 import {chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {LeafRuntimeError} from '../../src/contracts/leafRuntime.js';
 import {LaneTaskRuntimeError} from '../../src/contracts/taskRuntime.js';
+import {NirvanaProcessInvoker} from '../../src/foundation/runtime/leaf/NirvanaProcessInvoker.js';
 import {LeafRuntimeInvoker} from '../../src/foundation/runtime/leaf/LeafRuntimeInvoker.js';
 import {resolvePackagedNvbRunner} from '../../src/foundation/task/runtime/packagedNvbRunner.js';
 import {nodeRuntimeFileSystem} from '../../src/foundation/task/runtime/runtimeFileSystem.js';
@@ -145,6 +147,32 @@ describe('lane runtime real leaf execution and runner resolution', () => {
             JSON.stringify({...fixture.document, catalogVersion: 2})));
         expect(() => realCatalog(fixture)).toThrowMatching((error) =>
             error instanceof LaneTaskRuntimeError && error.reason === 'TASK_RUNTIME_CATALOG_DIGEST_MISMATCH');
+    });
+});
+
+describe('lane runtime closure preload', () => {
+    let fixture: Fixture;
+    beforeEach(() => {
+        fixture = makeFixture();
+    });
+    afterEach(() => removeFixture(fixture));
+
+    it('refuses the runner when the package lacks its closure preload', () => {
+        const files = {...nodeRuntimeFileSystem, observe: (path: string) => nodeRuntimeFileSystem.observe(
+            path.endsWith('runtimeClosurePreload.js') ? `${path}.absent` : path)};
+        expect(() => resolvePackagedNvbRunner(files, process.execPath)).toThrowMatching((error) =>
+            error instanceof LaneTaskRuntimeError && error.reason === 'TASK_RUNTIME_RUNNER_UNAVAILABLE');
+    });
+
+    it('stops the child before the runner loads when no runtime root is supplied', async () => {
+        const {closurePreload} = resolvePackagedNvbRunner(nodeRuntimeFileSystem, process.execPath);
+        const outcome = await new NirvanaProcessInvoker().invoke({
+            executable: process.execPath, args: [`--import=${pathToFileURL(closurePreload).href}`, '-e', 'console.log("ran")'],
+            cwd: fixture.controlHome, environment: {PATH: '/usr/bin:/bin'}, cancellation: undefined, killSignal: 'SIGTERM'
+        });
+        expect(outcome.exitCode).toBe(1);
+        expect(outcome.stdout).toBe('');
+        expect(outcome.stderr).toContain('requires the immutable runtime root');
     });
 });
 

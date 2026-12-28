@@ -18,6 +18,9 @@
  * invoke only one half of the pinned target. `--cwd` is the lane **control
  * home** (`context.workspace`), never the `.watchtower` overlay.
  *
+ * `--import` precedes the runner script, so it is a Node option rather than an NVB
+ * one: it installs the closure resolution policy staged handlers depend on.
+ *
  * PREDECESSOR/SPEC DEPENDENCY (routed, not worked around): the currently
  * packaged `runtime-nvb.js` exports a module descriptor rather than NVB task
  * definitions, so the pinned NVB rejects it as a `--jsfile` at registration.
@@ -27,6 +30,7 @@
  * fails closed until the predecessor emits a loadable module; it does not weaken
  * the target to preserve a green path.
  */
+import {pathToFileURL} from 'node:url';
 import type {PinnedTaskRuntimeTarget} from '../../../contracts/taskRuntime.js';
 import type {RuntimeProcessRequest} from '../../runtime/leaf/runtimeProcessPorts.js';
 import type {NvbRunnerBinding} from './packagedNvbRunner.js';
@@ -52,6 +56,7 @@ export function planLaneTaskInvocation(input: LaneTaskPlanInput): RuntimeProcess
     return {
         executable: input.runner.nodeExecutable,
         args: [
+            `--import=${pathToFileURL(input.runner.closurePreload).href}`,
             input.runner.runnerScript,
             input.taskId,
             '--events-json',

@@ -8,6 +8,8 @@ mandatory engineering/review policy at
 `docs/development/engineering-and-review-standard.md`. Runtime and facade
 choices follow `docs/spec/nirvana-integration-architecture.md`.
 
+Operator agent briefs (including **Unix account `kavan`** rule): `docs/agent/briefs/README.md`.
+
 ## Mission
 
 Build a **global CLI** that:

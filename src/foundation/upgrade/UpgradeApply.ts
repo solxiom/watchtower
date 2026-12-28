@@ -19,13 +19,14 @@
  * or after the rename is a different, uncertain/post-commit outcome and
  * propagates as a thrown exception instead (see `writeInstallManifest`).
  */
+import {readFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import type {AssetClassificationEntry, UpgradePlan} from '../../contracts/upgrade.js';
 import type {InstallManifestV1} from '../../contracts/manifests.js';
 import type {KnowledgeManifestV1, RuntimeManifestV1} from '../../contracts/runtimeKnowledgeManifests.js';
 import type {ApplyResult, StagedAssetRecord, UpgradeApplyFailure} from '../../contracts/upgradeApply.js';
 import {createWatchtowerError} from '../../contracts/errors.js';
-import {buildLaneFilePath} from '../paths/index.js';
+import {buildLaneFilePath, resolvePackageRoot} from '../paths/index.js';
 import {LaneTaskProfileInstaller, RuntimeCatalog} from '../runtime/index.js';
 import {acquireWriteLock} from '../storage/sqliteWriteLock.js';
 import {MigrationRegistry} from './MigrationRegistry.js';
@@ -149,16 +150,17 @@ export class UpgradeApply {
      * retrying, never assume `success: false`.
      */
     private writeInstallManifest(input: UpgradeApplyInput): UpgradeApplyFailure | null {
+        const cliVersion = runningCliVersion();
         const pin = new LaneTaskProfileInstaller(this.runtimeCatalog).install({
             runtimeVersion: input.targetRuntime.runtimeVersion,
             profile: input.currentInstall.taskRuntime.profile,
-            cliVersion: input.currentInstall.cliVersion,
+            cliVersion,
             configTargetRelative: input.taskRuntimeTargets.configTargetRelative,
             moduleTargetRelative: input.taskRuntimeTargets.moduleTargetRelative
         });
         const next: InstallManifestV1 = {
             schemaVersion: 1,
-            cliVersion: input.currentInstall.cliVersion,
+            cliVersion,
             runtimeVersion: input.targetRuntime.runtimeVersion,
             knowledgeVersion: input.targetKnowledge.knowledgeVersion,
             mode: 'linked',
@@ -179,6 +181,15 @@ export class UpgradeApply {
         this.fileSystem.fsyncDirectory(directory);
         return null;
     }
+}
+
+function runningCliVersion(): string {
+    const version = (JSON.parse(readFileSync(join(resolvePackageRoot(), 'package.json'), 'utf8')) as {version?: string}).version;
+    if (typeof version !== 'string' || version.length === 0) {
+        throw createWatchtowerError('ERR_INTERNAL', {operation: 'apply upgrade', target: 'package.json',
+            remediation: 'Reinstall the Watchtower CLI from a valid dist package, then rerun --apply.'});
+    }
+    return version;
 }
 
 function assertNoConflicts(plan: UpgradePlan): void {

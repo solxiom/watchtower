@@ -20,7 +20,8 @@ import {runResultLine, runStartedLine} from './nvbStreamLines.js';
 
 export const RUNNER: NvbRunnerBinding = {
     nodeExecutable: '/usr/bin/node',
-    runnerScript: '/opt/wt/builder/bin/nvb.js'
+    runnerScript: '/opt/wt/builder/bin/nvb.js',
+    closurePreload: '/opt/wt/runtimeClosurePreload.js'
 };
 
 class StubIdentityReader extends LaneInstallIdentityReader {

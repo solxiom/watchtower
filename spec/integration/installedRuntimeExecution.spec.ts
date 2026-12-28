@@ -120,14 +120,13 @@ describe('installed-package runtime execution against the package tree itself', 
         expect(observed.declaredLeaves as unknown).toEqual(['git.push', 'runtime.echo', 'tmux.command']);
     });
 
-    it('authorizes the declared action through the relocated copy before any dependency-closure concern applies', () => {
-        // The relocated copy under process.cwd()/runtimes intentionally carries
-        // no node_modules of its own (that is what proves path independence from
-        // the poisoned cwd/PATH); a real spawn there therefore cannot resolve
-        // @nirvana/builder and fails post-spawn. What this proof owns is that the
-        // catalog/action lookup itself no longer refuses before spawn.
+    it('runs the declared action from the relocated copy, which has no node_modules, to a structured result', () => {
+        // The copy sits below the poisoned cwd, so an ancestor search would load a
+        // poisoned package. Completion proves handler imports resolved from the
+        // installed closure instead.
         expect(observed.actionReason as unknown).toBe('no-error');
-        expect(observed.declaredRunOutcome as unknown).not.toBeNull();
+        expect(observed.declaredRunOutcome as unknown).withContext(String(observed.declaredRunDiagnostic)).toBe('completed');
+        expect(observed.declaredRunResult as unknown).toEqual({schemaVersion: 1, ok: true, operation: 'runtime-smoke'});
     });
 
     it('runs the declared action against the installed package root to a structured result', () => {

@@ -11,7 +11,7 @@
  */
 import {chmodSync, cpSync, lstatSync, mkdirSync, readdirSync, readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 
 const packageRoot = process.argv[2];
 const sourceRoot = process.argv[3];
@@ -28,12 +28,14 @@ const {semanticDigest} = await import(join(packageRoot, 'src', 'foundation', 'sc
 const entries = (root) => readdirSync(root, {recursive: true, encoding: 'utf8'}).map((name) => join(root, name));
 const digestOf = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
-// Relocate the installed runtime-nvb tree and seal it, so the run happens against
+// Relocate the complete runtime inventory `wt init` stages and seal it, so the run happens against
 // installed bytes in an immutable root that is neither dist/ nor the package.
 const relocated = join(process.cwd(), 'runtimes', '1.0.0');
 const catalogDirectory = join(relocated, 'runtime-nvb');
-mkdirSync(relocated, {recursive: true});
-cpSync(join(packageRoot, 'runtime-nvb'), catalogDirectory, {recursive: true, verbatimSymlinks: true});
+for (const {path} of JSON.parse(readFileSync(join(packageRoot, 'runtime', 'manifest.json'), 'utf8')).assets) {
+    mkdirSync(dirname(join(relocated, path)), {recursive: true});
+    cpSync(join(packageRoot, path), join(relocated, path), {verbatimSymlinks: true});
+}
 const controlHome = join(process.cwd(), 'control');
 const laneDir = join(controlHome, '.watchtower', 'lanes', 'demo');
 mkdirSync(laneDir, {recursive: true});

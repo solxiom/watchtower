@@ -76,10 +76,11 @@ const OWNED_SUPPORT = [
 
 /**
  * Owned artifacts that are authored as plain ESM rather than TypeScript: the
- * installed-package probe runs inside a fresh prefix, so it cannot be compiled
- * from this tree. It is still owned code and is held to the same limits.
+ * installed-package probes run inside a fresh prefix, so they cannot be compiled
+ * from this tree. They are still owned code and are held to the same limits.
  */
-const OWNED_PROBES = [join(ROOT, 'spec', 'integration', 'support', 'installedRuntimeProbe.mjs')];
+const OWNED_PROBES = ['installedRuntimeProbe.mjs', 'stagedLaneTaskProbe.mjs']
+    .map((name) => join(ROOT, 'spec', 'integration', 'support', name));
 
 function ownedFiles(): readonly string[] {
     return [

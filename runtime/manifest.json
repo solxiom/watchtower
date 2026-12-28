@@ -1,13 +1,15 @@
 {
   "schemaVersion": 1,
   "manifestId": "watchtower-runtime/v1",
-  "runtimeVersion": "0.1.0",
-  "minimumCliVersion": "0.1.0",
+  "runtimeVersion": "0.1.2",
+  "minimumCliVersion": "0.1.2",
   "compatibleLaneSchemaVersions": [
     1
   ],
   "compatibleKnowledgeVersions": [
-    "0.1.0"
+    "0.1.0",
+    "0.1.1",
+    "0.1.2"
   ],
   "assets": [
     {
@@ -242,7 +244,7 @@
     },
     {
       "path": "profiles/implementationV1.profile.json",
-      "sha256": "sha256:dd7283ec99d89e8339b08f10a134112f4a05941f0b3b12757a091e44ac8ffbaf",
+      "sha256": "sha256:c8c91d3817510077b31e769815bc2926d40a1711de2720cbdeddcc75ee80e485",
       "mode": "0644"
     },
     {
@@ -407,7 +409,7 @@
     },
     {
       "path": "task-catalog.json",
-      "sha256": "sha256:354f207823169adbd85ee46f018ec07658ba80cec444615e84ca6da16ced7fed",
+      "sha256": "sha256:916df20fec905c76e0d063f0590c974a962af7693cf3a805661669f6adbdba47",
       "mode": "0644"
     },
     {
