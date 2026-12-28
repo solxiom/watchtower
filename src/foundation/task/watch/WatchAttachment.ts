@@ -4,9 +4,9 @@
  * … remain[s] direct application lifecycle[] rather than long-running NVB
  * task[s]." This class owns exactly that direct lifecycle — one status write,
  * one blocking wait on the injected signal port, one shutdown write — and
- * never spawns, forks, or detaches a process. Bounded mechanical sub-operations
- * (CA-13's cataloged watcher task) attach to this same lifecycle later; this
- * batch does not fabricate that behavior ahead of its owning batch.
+ * never spawns, forks, or detaches a process. The bounded CA-13 mechanical pass
+ * attaches through the `WatchMechanics` port, which this class only starts and
+ * settles; it knows nothing about what a pass does.
  */
 import type {DiscoveredLane} from '../../discovery/index.js';
 import {WatchHeartbeat} from './WatchHeartbeat.js';
@@ -34,6 +34,11 @@ export interface WatchSink {
     write(line: string): void;
 }
 
+/** Bounded mechanical work tied to one attachment; its stop function resolves once nothing is in flight. */
+export interface WatchMechanics {
+    start(sink: WatchSink): () => Promise<void>;
+}
+
 export interface WatchAttachmentOptions {
     readonly sink: WatchSink;
     readonly signals?: WatchSignalSource;
@@ -55,18 +60,21 @@ export class WatchAttachment {
     }
 
     /** Attaches to the foreground for exactly one preflight-validated lane and resolves once interrupted. */
-    async attach(lane: DiscoveredLane): Promise<WatchAttachmentOutcome> {
+    async attach(lane: DiscoveredLane, mechanics?: WatchMechanics): Promise<WatchAttachmentOutcome> {
         this.sink.write(`Watching lane ${lane.slug} (${lane.laneId}). Press Ctrl-C to stop.`);
         let release: (() => void) | undefined;
         let stopHeartbeat: (() => void) | undefined;
+        let stopMechanics: (() => Promise<void>) | undefined;
         try {
             release = this.keepAlive.hold();
             stopHeartbeat = this.heartbeat.start(lane, this.sink);
+            stopMechanics = mechanics?.start(this.sink);
             const signal = await this.awaitTermination();
             this.sink.write(`Stopping watch (${signal}).`);
             return {outcome: 'interrupted', signal};
         } finally {
             stopHeartbeat?.();
+            await stopMechanics?.();
             release?.();
         }
     }

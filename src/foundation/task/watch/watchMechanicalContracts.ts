@@ -1,0 +1,89 @@
+/**
+ * Closed vocabulary and line grammar for the foreground watcher's mechanical
+ * tick (`docs/spec/v1.md` §11.4, `docs/spec/coordinator-automation.md` §14).
+ *
+ * Every line is one self-contained `PREFIX {json}` record, matching the
+ * heartbeat line's shape. Nothing here performs I/O or decides anything.
+ */
+import type {WatcherPollReport} from '../../../contracts/coordinatorReplay.js';
+import type {ReadySetClassification} from '../../../contracts/scheduling.js';
+
+export const WATCH_TICK_PREFIX = 'WATCH_TICK';
+export const WATCH_TICK_ERROR_PREFIX = 'WATCH_TICK_ERROR';
+const MAX_ERROR_MESSAGE = 200;
+
+/** Preauthorized M0 work the watcher recognizes but does not execute in this slice. */
+export const WATCHER_DISPATCH_DEFERRED = 'WATCHER_DISPATCH_DEFERRED';
+
+/**
+ * Ready-set gates (`coordinator-automation.md` §5.3) for which the watcher holds
+ * no evidence. Reported on every projection so `unique` is never mistaken for
+ * permission to dispatch.
+ */
+export const UNEVALUATED_READY_GATES = Object.freeze([
+    'baseline-drift', 'resource-claims', 'endpoint-route', 'reserved-capacity'
+] as const);
+
+export interface WatchReadySummary {
+    readonly classification: ReadySetClassification;
+    readonly pending: number;
+    readonly candidateBatchIds: readonly string[];
+    readonly unevaluated: readonly string[];
+}
+
+export type WatchTickStage = 'poll' | 'ready-set';
+
+export interface WatchTickFailure {
+    readonly stage: WatchTickStage;
+    readonly reason: string;
+    readonly message: string;
+}
+
+export interface WatchTickReport {
+    readonly at: string;
+    readonly poll: WatcherPollReport | null;
+    readonly ready: WatchReadySummary | null;
+    readonly deferred: readonly string[];
+    readonly failures: readonly WatchTickFailure[];
+}
+
+/** One bounded mechanical pass. `cancellation` aborts the packaged task on shutdown. */
+export interface WatchMechanicalCycle {
+    run(cancellation: AbortSignal): Promise<WatchTickReport>;
+}
+
+/** Renders one tick: at most one summary line, then one line per failed stage. */
+export function renderWatchTick(tick: number, report: WatchTickReport): readonly string[] {
+    const lines = report.failures.map((failure) => renderWatchTickError(tick, report.at, failure));
+    if (report.poll === null && report.ready === null) return lines;
+    return [`${WATCH_TICK_PREFIX} ${JSON.stringify({
+        at: report.at, tick, poll: pollFields(report.poll), readySet: report.ready, deferred: report.deferred
+    })}`, ...lines];
+}
+
+export function renderWatchTickError(tick: number, at: string, failure: WatchTickFailure): string {
+    return `${WATCH_TICK_ERROR_PREFIX} ${JSON.stringify({at, tick, ...failure})}`;
+}
+
+/** Narrows any thrown value to a bounded single-line failure; a stack never reaches the sink. */
+export function watchTickFailure(stage: WatchTickStage, error: unknown): WatchTickFailure {
+    const message = error instanceof Error ? error.message : String(error);
+    return {stage, reason: reasonOf(error), message: message.replace(/\s+/gu, ' ').slice(0, MAX_ERROR_MESSAGE)};
+}
+
+function reasonOf(error: unknown): string {
+    if (typeof error !== 'object' || error === null) return 'ERR_INTERNAL';
+    const {reason, code} = error as {readonly reason?: unknown; readonly code?: unknown};
+    if (typeof reason === 'string') return reason;
+    return typeof code === 'string' ? code : 'ERR_INTERNAL';
+}
+
+function pollFields(poll: WatcherPollReport | null) {
+    if (poll === null) return null;
+    return {
+        outcome: poll.reason === 'WATCHER_NO_EVENTS' ? 'no-work' : 'ingested',
+        fromSequence: poll.fromSequence, scanned: poll.scanned, enqueued: poll.enqueuedTriggerIds.length,
+        duplicates: poll.duplicateEventIds.length, observed: poll.m0EventIds.length - poll.m0UnhandledEventIds.length,
+        held: poll.m0UnhandledEventIds.length, cursorAdvancedTo: poll.cursorAdvancedTo
+    };
+}

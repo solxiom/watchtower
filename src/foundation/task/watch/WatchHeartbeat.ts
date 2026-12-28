@@ -10,7 +10,7 @@ import {
     type WatchHeartbeatWriter
 } from './watchHeartbeatContracts.js';
 
-const nodeWatchHeartbeatTimer: WatchHeartbeatTimer = {
+export const nodeWatchHeartbeatTimer: WatchHeartbeatTimer = {
     schedule(intervalMs: number, callback: () => void): () => void {
         const handle = setInterval(callback, intervalMs);
         return () => clearInterval(handle);

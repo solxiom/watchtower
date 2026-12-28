@@ -1,6 +1,6 @@
 import {BaseCommand} from '@nirvana/base/cli/basic';
 import type {Command} from '@nirvana/base/cli/contracts';
-import {WatchAttachment, WatchPreflight} from '../../foundation/task/index.js';
+import {WatchAttachment, WatchPreflight, createWatchMechanicalLoop} from '../../foundation/task/index.js';
 import {parseWatchCommandOptions} from './watchCommandOptions.js';
 import {nodeWatchCommandSink} from './watchCommandSink.js';
 
@@ -22,6 +22,7 @@ export default class WatchCommand extends BaseCommand implements Command {
             cwd: this.originalCwd, workspace: options.workspace, lane: options.lane,
             initiative: options.initiative, environment: process.env
         });
-        await this.attachment.attach(result.lane);
+        const mechanics = createWatchMechanicalLoop(result, {path: process.env.PATH ?? '', home: process.env.HOME ?? ''});
+        await this.attachment.attach(result.lane, mechanics);
     }
 }

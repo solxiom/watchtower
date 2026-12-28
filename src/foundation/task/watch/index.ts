@@ -2,7 +2,11 @@
 export {WatchPreflight} from './WatchPreflight.js';
 export type {WatchPreflightOptions, WatchPreflightQuery, WatchPreflightResult} from './WatchPreflight.js';
 export {WatchAttachment} from './WatchAttachment.js';
-export type {WatchAttachmentOptions, WatchAttachmentOutcome, WatchSink} from './WatchAttachment.js';
+export type {WatchAttachmentOptions, WatchAttachmentOutcome, WatchMechanics, WatchSink} from './WatchAttachment.js';
+export {WatchMechanicalLoop} from './WatchMechanicalLoop.js';
+export type {WatchMechanicalLoopOptions} from './WatchMechanicalLoop.js';
+export {createWatchMechanicalLoop} from './watchMechanicalComposition.js';
+export type {WatchMechanicalCycle, WatchTickReport} from './watchMechanicalContracts.js';
 export {WatchHeartbeat} from './WatchHeartbeat.js';
 export {
     renderWatchHeartbeatFileContent,
