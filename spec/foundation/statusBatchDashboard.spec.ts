@@ -129,8 +129,8 @@ describe('status batch workers', () => {
     });
 
     it('lists independent reviewer sessions matching prefix-review-batch-account', async () => {
-        const events = [worker('handoff', 'implementer', 'B1', 0, 'impl-1')];
-        const {batchWorkers, activeBatch} = await run({evidence: {effects: launched('B1')}, events,
+        const events = [worker('handoff', 'implementer', 'B1', 2, 'impl-1')];
+        const {batchWorkers, activeBatch} = await run({evidence: {effects: launched('B1', 1)}, events,
             sessions: ['wt-batch-B1', 'wt-review-B1-reviewer']});
         expect(batchWorkers.map(({role, session}) => [role, session])).toEqual([
             ['implementer', 'wt-batch-B1'], ['reviewer', 'wt-review-B1-reviewer']

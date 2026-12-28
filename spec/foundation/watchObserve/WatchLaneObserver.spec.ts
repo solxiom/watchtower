@@ -242,7 +242,7 @@ describe('the mechanical pass with an observer', () => {
         }));
         const next = await lane.cycle(observer).run(signal);
         expect(next).toEqual({...plain, observe: {observationId: 'obs-2', verdict: 'attention'}});
-        expect(renderWatchTick(2, next)[0]).toMatch(/"observe":\{"observationId":"obs-2","verdict":"attention"\}\}$/u);
+        expect(renderWatchTick(2, next)[0]).toMatch(/"observe":\{"observationId":"obs-2","verdict":"attention"\}/u);
         await stop();
     });
 

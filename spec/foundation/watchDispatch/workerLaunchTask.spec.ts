@@ -54,8 +54,10 @@ describe('dispatch-worker command', () => {
         const args = workerSessionArguments(REQUEST, 'operator', {
             laneDir: '/work/home/.watchtower/lanes/msp', laneId: '11111111-1111-4111-8111-111111111111'
         });
-        expect(args.at(-1)).toContain("Run the following as the lane-owning account operator.");
+        expect(args.at(-1)).toContain('Run wt commands as the lane-owning account operator.');
+        expect(args.at(-1)).toContain('When finished, record exactly one outcome using');
         expect(args.at(-1)).toContain("wt worker event append --workspace='/work/home/.watchtower/lanes/msp' --lane=11111111-1111-4111-8111-111111111111 --role=implementer --batch=MSP-01 --session=msp-batch-MSP-01 --type=handoff --json");
+        expect(args.at(-1)).toContain('If blocked, use the same command with --type=blocked instead.');
     });
 
     it('accepts exactly what its schema accepts', () => {

@@ -12,6 +12,3 @@
 // samples this process's own real `process.argv`, so no caller can forge it.
 export {grantExecutingTaskLeafCapability} from './taskLeafCapability.js';
 export type {TaskLeafGrantOptions} from './taskLeafCapability.js';
-// `TmuxPaneReader` starts one fixed read-only command, so it carries none of the authority withheld above.
-export {TmuxPaneReader} from './TmuxPaneReader.js';
-export type {TmuxPaneReaderOptions} from './TmuxPaneReader.js';

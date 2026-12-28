@@ -1,6 +1,6 @@
 # Implementation brief — `wt watch` lane observer (advisory smoke + optional cheap model)
 
-**Status:** Ready for implementer  
+**Status:** ✅ Done on `main` (2026-12-29; observer + specs; `TmuxPaneReader` under `runtime/tmuxPane/`)  
 **Repository:** `/home/kavan/Projects/watchtower` only  
 **Task ID:** `WATCHTOWER-WATCH-LANE-OBSERVER-01`  
 **Blocks:** Operators **not blind** when mechanical watch reports `dispatched` but the worker pane shows launch failure (bad route model, unsupported model, empty/broken session) — scales to **many parallel `wt watch` lanes** without a human attaching tmux first  

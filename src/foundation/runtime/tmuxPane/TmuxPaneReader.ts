@@ -1,13 +1,13 @@
 /**
  * Reads the visible text of one exactly named tmux session, and nothing else.
  *
- * It is separate from `TmuxAdapter`, whose commands run as lane tasks under an
- * effect, and from `NirvanaTmuxObserver`, which ships in the packaged runtime: a
- * change there changes the bytes of an immutable runtime version. A caller
- * supplies a session name; no tmux command, flag, or target syntax is reachable.
+ * It is CLI-side only. `runtime/leaf/` and `observation/` ship in the packaged
+ * lane runtime, whose published versions are immutable, so a module added there
+ * would need a new runtime version. A caller supplies a session name; no tmux
+ * command, flag, or target syntax is reachable.
  */
-import {NirvanaProcessInvoker} from './NirvanaProcessInvoker.js';
-import type {RuntimeProcessInvoker} from './runtimeProcessPorts.js';
+import {NirvanaProcessInvoker} from '../leaf/NirvanaProcessInvoker.js';
+import type {RuntimeProcessInvoker} from '../leaf/runtimeProcessPorts.js';
 
 export interface TmuxPaneReaderOptions {
     readonly cwd: string;
