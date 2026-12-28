@@ -1,6 +1,6 @@
 # Implementation brief — M0 `accept` on the mechanical watch path
 
-**Status:** Ready for implementer  
+**Status:** ✅ Shipped on `main` (`b84141d`) — review pending  
 **Repository:** `/home/kavan/Projects/watchtower` only  
 **Task ID:** `WATCHTOWER-WATCHER-ACCEPT-01`  
 **Blocks:** `wt watch` **advancing past reviewer `accept`** so **accepted batches unlock the ready-set** and the worker **cursor** does not stall forever  
