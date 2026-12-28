@@ -13,6 +13,7 @@ import {readCursorDocument, readQueueDocument} from '../../src/foundation/lane/c
 import {
     ForegroundWatchMechanicalCycle, type ForegroundWatchMechanicalCycleOptions
 } from '../../src/foundation/task/watch/ForegroundWatchMechanicalCycle.js';
+import {acceptReport} from '../../src/foundation/task/watch/accept/watchAcceptContracts.js';
 import {dispatchReport, type WatchDispatchStatus} from '../../src/foundation/task/watch/dispatch/watchDispatchContracts.js';
 import {renderWatchTick, type WatchReadySummary} from '../../src/foundation/task/watch/watchMechanicalContracts.js';
 import {verifiedAcceptedTargets} from '../../src/foundation/task/watch/watchJournalReaders.js';
@@ -24,8 +25,8 @@ import {
     makeLaneDir, planFor, removeLaneDir
 } from './coordinatorQueue/support/queueFixtures.js';
 
-const NONE: WatchReadySummary = {classification: 'none', pending: 0, candidateBatchIds: [], unevaluated: []};
-const UNIQUE: WatchReadySummary = {classification: 'unique', pending: 2, candidateBatchIds: ['MSP-01'], unevaluated: []};
+const NONE: WatchReadySummary = {classification: 'none', pending: 0, candidateBatchIds: [], inFlight: [], unevaluated: []};
+const UNIQUE: WatchReadySummary = {classification: 'unique', pending: 2, candidateBatchIds: ['MSP-01'], inFlight: [], unevaluated: []};
 
 class RecordingDispatcher {
     readonly batches: string[] = [];
@@ -69,7 +70,8 @@ describe('ForegroundWatchMechanicalCycle', () => {
     function cycle(overrides: Partial<ForegroundWatchMechanicalCycleOptions> = {}): ForegroundWatchMechanicalCycle {
         return new ForegroundWatchMechanicalCycle({
             context: () => ({laneDir, laneId: LANE_ID}) as LaneRuntimeContext, packRevision: async () => PACK_REVISION,
-            runner, readySet: {project: async () => NONE}, dispatcher: new RecordingDispatcher(), clock: fixedClock(), ids: countingIds('watch'), ...overrides
+            runner, acceptor: {apply: async (candidate) => acceptReport(candidate, 'refused', 'WATCH_ACCEPT_EVENT_UNRESOLVED')},
+            readySet: {project: async () => NONE}, dispatcher: new RecordingDispatcher(), clock: fixedClock(), ids: countingIds('watch'), ...overrides
         });
     }
     const cursor = () => readCursorDocument(laneDir, LANE_ID, files);
@@ -141,7 +143,7 @@ describe('ForegroundWatchMechanicalCycle', () => {
 
         expect(report.poll?.m0UnhandledEventIds).toEqual(['event-1']);
         expect(cursor().lastProcessedSequence).toBe(0);
-        expect(report.deferred).toEqual(['WATCHER_DISPATCH_DEFERRED']);
+        expect(report.deferred).toEqual(['WATCHER_ACCEPT_DEFERRED']);
         expect(queue().entries).toEqual([]);
     });
 
@@ -238,7 +240,7 @@ describe('ForegroundWatchMechanicalCycle', () => {
         writeJournal(laneDir, []);
         for (const classification of ['none', 'ambiguous', 'ambiguous-critical', 'priority-resolved'] as const) {
             const dispatcher = new RecordingDispatcher();
-            const ready: WatchReadySummary = {classification, pending: 2, candidateBatchIds: classification === 'none' ? [] : ['A', 'B'], unevaluated: []};
+            const ready: WatchReadySummary = {classification, pending: 2, candidateBatchIds: classification === 'none' ? [] : ['A', 'B'], inFlight: [], unevaluated: []};
             const report = await cycle({readySet: {project: async () => ready}, dispatcher}).run(signal);
             expect([dispatcher.batches, report.dispatch, report.deferred]).withContext(classification).toEqual([[], null, []]);
         }

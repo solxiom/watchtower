@@ -924,6 +924,55 @@ command and adds no permission-bypass flag: a worker follows its account's own
 approval policy and may wait at an approval prompt. A route starts a paid agent
 unattended, so add one only for a batch that may start that way.
 
+### 14.2 Reviewer acceptance
+
+`review-accept-v1` maps a reviewer's `accept` worker event to `record-acceptance` and
+then `publish-commits` ([v1-contracts.md §4 and §5](v1-contracts.md)). The watcher
+judges nothing and needs no capsule: the durable event is the authority, and
+`GitAcceptanceAdapter` is the only planner of both effects.
+
+Before the first journal record, these must hold. Each failure refuses with a named
+reason and leaves the effect journal unchanged:
+
+1. The worker journal is complete, and the record at the polled sequence is this
+   `accept` for this lane. A coordinator-journal `accept` is never authoritative.
+2. No later reviewer `accept` or `reject` exists for the batch. A later one governs,
+   and the earlier event is settled without an effect.
+3. The event's role is `reviewer`, and its session is neither the session the watcher
+   launched for the batch nor one that reported on it as an implementer
+   (`GIT_OWNERSHIP_MISMATCH`).
+4. The accepted pack has the batch (`WATCH_ACCEPT_BATCH_UNKNOWN`).
+5. `commits` maps repository IDs to full hashes (`WATCH_ACCEPT_COMMITS_INVALID`). Each
+   repository is bound and the batch has a write claim on it. No repository whose
+   branch carries the batch's changes is missing (`GIT_COMMIT_SET_INCOMPLETE`).
+6. Each commit is on the bound branch and descends from the review baseline: the
+   latest commit of an earlier recorded acceptance on that history, or else the pack's
+   source baseline.
+7. Between baseline and commit, at least one path the batch claims changed, and no
+   changed path belongs only to another unaccepted batch (`GIT_UNEXPECTED_FILES`).
+   Paths no batch claims are allowed, because the pack and review records share the
+   branch.
+
+Consequences of rule 7: two unaccepted batches whose commits interleave on one branch
+block each other. Accept them in commit order, or give them separate branches.
+
+A failed `record-acceptance` task is attempted at most three times for one event
+(`WATCH_ACCEPT_ATTEMPTS_EXHAUSTED`); a new `accept` starts over. Once the effect is
+verified the event is never judged again, and a repeated poll adds no
+`record-acceptance` record.
+
+Publication pushes each listed repository from its own checkout to the remote its
+branch tracks, in declared order. A repository that failed is retried on later passes,
+three attempts in all. After that, or at once if the branch tracks no remote
+(`GIT_REMOTE_UNKNOWN`), the watcher appends one `publication-partial` event to the
+coordinator journal. Its `causationId` is the `accept` event and its payload names each
+remaining repository, commit, and reason. The event queues a D3 trigger, and, like any
+coordinator event, makes a `projection` acceptance record (§14.1) stale for the next
+authorization.
+
+The cursor passes an `accept` only when its acceptance is verified and its publication
+is complete or escalated, or when a later verdict governs.
+
 ## 15. Operator interaction
 
 The complete v1 contract lives in

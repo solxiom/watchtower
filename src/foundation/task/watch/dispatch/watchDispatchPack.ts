@@ -22,13 +22,18 @@ export interface DispatchPack {
     readonly artifacts: readonly ArtifactIndexEntry[];
 }
 
-export interface DispatchDriftInput {
+interface PackLocation {
     readonly pack: DispatchPack;
-    readonly batchId: string;
-    readonly acceptedBatchIds: ReadonlySet<string>;
     readonly packRepositoryRoot: string;
     /** Pack directory relative to its repository. */
     readonly packPath: string;
+}
+
+type SourceBaselines = Readonly<Record<string, {readonly revision?: unknown} | undefined>>;
+
+export interface DispatchDriftInput extends PackLocation {
+    readonly batchId: string;
+    readonly acceptedBatchIds: ReadonlySet<string>;
     /** Checkout of each repository bound to the lane. */
     readonly checkouts: ReadonlyMap<string, string>;
 }
@@ -53,14 +58,20 @@ export async function findDispatchDrift(input: DispatchDriftInput): Promise<stri
 }
 
 function changedArtifact(input: DispatchDriftInput): string | null {
-    for (const artifact of input.pack.artifacts) {
-        const path = join(input.packPath, artifact.path);
-        if (nodePackFileSystem.authorizeContained(input.packRepositoryRoot, path, 'file') !== 'ok'
-            || fileDigest(nodePackFileSystem.readFile(join(input.packRepositoryRoot, path))) !== artifact.sha256) {
-            return `The accepted pack file ${artifact.path} is missing or changed.`;
-        }
-    }
-    return null;
+    const changed = input.pack.artifacts.find((artifact) => !holdsAcceptedBytes(input, artifact));
+    return changed === undefined ? null : `The accepted pack file ${changed.path} is missing or changed.`;
+}
+
+function holdsAcceptedBytes({packPath, packRepositoryRoot}: PackLocation, artifact: ArtifactIndexEntry): boolean {
+    const path = join(packPath, artifact.path);
+    return nodePackFileSystem.authorizeContained(packRepositoryRoot, path, 'file') === 'ok'
+        && fileDigest(nodePackFileSystem.readFile(join(packRepositoryRoot, path))) === artifact.sha256;
+}
+
+/** The source baselines of the accepted manifest, or `null` when its bytes no longer hold. */
+export function acceptedSourceBaselines(input: PackLocation): SourceBaselines | null {
+    const manifest = input.pack.artifacts.find(({path}) => path === MANIFEST_FILE);
+    return manifest !== undefined && holdsAcceptedBytes(input, manifest) ? sourceBaselines(input) : null;
 }
 
 async function changedSource(input: DispatchDriftInput): Promise<string | null> {
@@ -80,7 +91,7 @@ async function changedSource(input: DispatchDriftInput): Promise<string | null> 
 }
 
 /** Read after the artifact check, which has proved these bytes are the accepted manifest. */
-function sourceBaselines(input: DispatchDriftInput): Readonly<Record<string, {readonly revision?: unknown} | undefined>> {
+function sourceBaselines(input: PackLocation): SourceBaselines {
     if (!input.pack.artifacts.some(({path}) => path === MANIFEST_FILE)) return {};
     const bytes = nodePackFileSystem.readFile(join(input.packRepositoryRoot, input.packPath, MANIFEST_FILE));
     const manifest = JSON.parse(Buffer.from(bytes).toString('utf8')) as {

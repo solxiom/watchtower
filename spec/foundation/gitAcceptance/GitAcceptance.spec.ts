@@ -163,6 +163,20 @@ describe('GitAcceptanceAdapter — idempotent replay', function () {
         expect(runner.invocations.length).toBe(1);
     });
 
+    it('pushes a later commit of a repository that was already published, in that repository\'s checkout', async function () {
+        const binding = bindingFor('publish-commits');
+        const runner = applyingRunner();
+        const adapter = new GitAcceptanceAdapter(deps(runner, binding));
+        const repositories = [publicationBinding('repo-a')];
+        await adapter.publishCommits(cycleContext(laneDir), commitSet('repo-a'), VALID, repositories);
+
+        const later: CommitSet = {commits: [{repositoryId: 'repo-a', sha: 'sha-later', expectedBase: 'base', expectedFiles: []}]};
+        const second = await adapter.publishCommits(cycleContext(laneDir, {cycleId: 'cycle-2'}), later, VALID, repositories);
+        expect(second.repositoryResults[0]).toEqual(jasmine.objectContaining({success: true, pushedSha: 'sha-later'}));
+        expect(runner.invocations.map(({input}) => (input as {sha: string}).sha)).toEqual(['sha-repo-a', 'sha-later']);
+        expect(runner.invocations.map(({context}) => context.workspace)).toEqual(['/repos/repo-a', '/repos/repo-a']);
+    });
+
     it('spends the invocation envelope and leaves no live authority behind after each push', async function () {
         const binding = bindingFor('publish-commits');
         const shared = deps(applyingRunner(), binding);

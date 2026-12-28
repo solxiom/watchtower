@@ -204,13 +204,9 @@ if (requireDist()) {
                 {repositoryId: 'primary', sha: brokenPrimary, expectedBase: primarySha, expectedFiles: expectedTree(fixture.primary.path)},
                 {repositoryId: 'secondary', sha: brokenSecondary, expectedBase: secondarySha, expectedFiles: expectedTree(fixture.secondary.path)}
             ]};
-            // A fresh, dedicated effect journal directory: `publishCommits`
-            // recognizes a repository ID as "already pushed" the first time it
-            // is ever verified for *any* commit, cross-cycle (see
-            // `gitAcceptancePublication.ts`'s `alreadyVerified`) — the shared
-            // `fixture.laneDir` journal already verified `primary`/`secondary`
-            // in the test above, so this scenario needs its own journal to
-            // observe a genuine first attempt rather than a replay.
+            // A fresh, dedicated effect journal directory, so the terminal
+            // record this scenario reads for each repository cannot be one the
+            // test above wrote to the shared `fixture.laneDir` journal.
             const brokenLaneDir = mkdtempSync(join(tmpdir(), 'wt-rel02-broken-'));
             const deps = publishDeps(publish, workspaceFor);
             const adapter = new GitAcceptanceAdapter(deps);

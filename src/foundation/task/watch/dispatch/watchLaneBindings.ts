@@ -5,6 +5,7 @@
  */
 import {join} from 'node:path';
 import type {LaneRuntimeBaseEnvironment, LaneRuntimeContext} from '../../../../contracts/taskRuntime.js';
+import type {RepositoryBinding} from '../../../../contracts/types.js';
 import {readRepositoryBindings} from '../../../bindings/index.js';
 import {buildLaneFilePath} from '../../../paths/index.js';
 import {LaneConfigProjectionReader, LaneInstallIdentityReader} from '../../../read/index.js';
@@ -33,11 +34,15 @@ export function runtimeContext(
     });
 }
 
+/** The lane's repositories in declared order, each observed on its declared branch. */
+export function laneRepositories({lane}: WatchPreflightResult): readonly RepositoryBinding[] {
+    return readRepositoryBindings(buildLaneFilePath(lane.laneDir, 'repositories.local.json'), lane.manifest.repositories);
+}
+
 /** Read per dispatch, so a moved or rebound checkout is never launched into from memory. */
-export function laneBindings({lane}: WatchPreflightResult): DispatchLaneBindings {
-    const checkouts = new Map(readRepositoryBindings(
-        buildLaneFilePath(lane.laneDir, 'repositories.local.json'), lane.manifest.repositories
-    ).map(({id, path}) => [id, path]));
+export function laneBindings(preflight: WatchPreflightResult): DispatchLaneBindings {
+    const {lane} = preflight;
+    const checkouts = new Map(laneRepositories(preflight).map(({id, path}) => [id, path]));
     const pack = lane.manifest.implementationPack;
     const packRepositoryRoot = pack === undefined ? undefined : checkouts.get(pack.repository);
     if (pack === undefined || packRepositoryRoot === undefined) {

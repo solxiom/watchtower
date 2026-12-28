@@ -125,7 +125,11 @@ wt worker event append --workspace=/work/home --lane=my-lane --type=handoff \
 ```
 
 Use `blocked` for a blocker. Reviewers use `--role=reviewer` and `--type=accept`,
-`reject` or `blocked`. An accept can include `--commits='{ "repo": "<full Git hash>" }'`.
+`reject` or `blocked`. An accept must include `--commits='{ "repo": "<full Git hash>" }'`
+with one commit for every repository the batch changed. `wt watch` then records the
+acceptance and pushes those commits to the remote each branch tracks
+([v1.md §11.4](spec/v1.md)). If its `WATCH_TICK` line shows `WATCHER_ACCEPT_DEFERRED`,
+read `accepts[].reason`, fix the cause, and append a corrected accept.
 The packaged `runtime-nvb/leaves/coordinatorWorkerEvent.sh` takes the same flags
 (without `wt worker event append`). It delegates to `wt` on PATH. The imported
 legacy `coordinator-worker-event.sh` guide is superseded by this command.

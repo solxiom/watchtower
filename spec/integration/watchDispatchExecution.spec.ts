@@ -26,10 +26,12 @@ const TIMEOUT = 600_000;
 const TICK_TIMEOUT_MS = 60_000;
 
 interface Tick {
-    readonly readySet: {readonly classification: string};
+    readonly readySet: {readonly classification: string; readonly pending: number; readonly inFlight: readonly string[]};
+    readonly accepts: readonly {readonly eventId: string; readonly status: string; readonly reason: string | null; readonly detail: string | null}[];
     readonly dispatch: {readonly batchId: string; readonly status: string; readonly reason: string | null; readonly detail: string | null} | null;
     readonly deferred: readonly string[];
-    readonly poll?: {readonly outcome: string; readonly enqueued: number; readonly worker: {readonly scanned: number}};
+    readonly poll?: {readonly outcome: string; readonly enqueued: number; readonly held: number;
+        readonly worker: {readonly scanned: number; readonly cursorAdvancedTo: string | null}};
 }
 
 let installed: InstalledPrefix;
@@ -114,10 +116,10 @@ async function authorize(): Promise<void> {
     }), {mode: 0o600});
 }
 
-function journal(): readonly {readonly phase: string; readonly effect: string}[] {
+function journal(effect = 'dispatch-batch'): readonly {readonly phase: string; readonly effect: string}[] {
     const path = join(laneDir, 'coordinator', 'journal', 'effect-events.jsonl');
     if (!existsSync(path)) return [];
-    return readFileSync(path, 'utf8').split('\n').filter((line) => line.includes('"dispatch-batch"'))
+    return readFileSync(path, 'utf8').split('\n').filter((line) => line.includes(`"effect":"${effect}"`))
         .map((line) => (JSON.parse(line) as {payload: {phase: string; effect: string}}).payload);
 }
 
@@ -166,9 +168,58 @@ async function dispatchesOnce(): Promise<void> {
     ]);
 
     const again = await firstTick();
-    expect([again.dispatch?.status, again.deferred]).toEqual(['already-dispatched', []]);
+    expect([again.dispatch, again.deferred]).toEqual([null, []]);
+    expect(again.readySet).toEqual(jasmine.objectContaining({classification: 'none', pending: 1, inFlight: ['B1']}));
     expect(journal().length).toBe(3);
     expect(tmux('list-sessions', '-F', '#{session_name}').trim()).toBe('wtdispatch-batch-B1');
+}
+
+function controlGit(...args: readonly string[]): string {
+    const run = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], {cwd: fixture.controlHome, encoding: 'utf8'});
+    if (run.status !== 0) throw new Error(`git ${args[0]} failed: ${run.stderr}`);
+    return run.stdout.trim();
+}
+
+function appendAccept(commits: string) {
+    const run = spawnSync(join(installed.prefix, 'bin', 'wt'), ['worker', 'event', 'append', '--lane=dispatch-lane', '--type=accept',
+        '--role=reviewer', '--batch=B1', '--session=review-1', `--commits=${commits}`, '--json'],
+        {cwd: fixture.controlHome, env: environment(), encoding: 'utf8'});
+    expect(run.status).withContext(run.stderr).toBe(0);
+    return (JSON.parse(run.stdout) as {data: {eventId: string}}).data;
+}
+
+/** Dispatch, review, accept: the staged runtime records the acceptance and really pushes to a local bare remote. */
+async function acceptsReviewedBatch(): Promise<void> {
+    const remote = join(fixture.root, 'remote.git');
+    controlGit('init', '-q', '--bare', '--initial-branch=main', remote);
+    controlGit('remote', 'add', 'shared', remote);
+    controlGit('push', '-q', '-u', 'shared', 'main');
+    await authorize();
+    expect((await firstTick()).dispatch?.status).toBe('dispatched');
+    mkdirSync(join(fixture.controlHome, 'src'), {recursive: true});
+    writeFileSync(join(fixture.controlHome, 'src', 'accepted.ts'), 'export {};\n');
+    controlGit('add', 'src');
+    controlGit('commit', '-qm', 'B1');
+    const sha = controlGit('rev-parse', 'HEAD');
+
+    appendAccept(JSON.stringify({nirvana: 'f'.repeat(40)}));
+    const held = await firstTick();
+    expect([held.poll?.held, held.accepts[0].reason, held.deferred]).withContext(JSON.stringify(held))
+        .toEqual([1, 'GIT_COMMIT_NOT_FOUND', ['WATCHER_ACCEPT_DEFERRED']]);
+    expect(journal('record-acceptance')).toEqual([]);
+
+    const {eventId} = appendAccept(JSON.stringify({nirvana: sha}));
+    const tick = await firstTick();
+    expect(tick.accepts.map(({status}) => status)).withContext(JSON.stringify(tick)).toEqual(['superseded', 'accepted']);
+    expect([tick.poll?.held, tick.poll?.worker.cursorAdvancedTo, tick.deferred]).toEqual([0, eventId, []]);
+    expect(tick.readySet).toEqual(jasmine.objectContaining({classification: 'none', pending: 0, inFlight: []}));
+    for (const effect of ['record-acceptance', 'publish-commits']) {
+        expect(journal(effect).map(({phase}) => phase)).withContext(effect).toEqual(['prepared', 'attempted', 'verified']);
+    }
+    expect(controlGit('--git-dir', remote, 'rev-parse', 'refs/heads/main')).toBe(sha);
+
+    expect((await firstTick()).accepts).toEqual([]);
+    expect(journal('record-acceptance').length).toBe(3);
 }
 
 function dispatchCommand(...args: readonly string[]): {readonly status: number | null; readonly output: string} {
@@ -241,6 +292,7 @@ describe('installed wt watch dispatches a preauthorized batch', () => {
     it('ingests a CLI worker append on the staged runtime', ingestsWorkerAppend, TIMEOUT);
     it('refuses with a named reason and keeps the deferral without a capsule', refusesWithoutCapsule, TIMEOUT);
     it('starts one worker, journals it, and never starts a second', dispatchesOnce, TIMEOUT);
+    it('records and publishes a reviewer accept appended with the CLI', acceptsReviewedBatch, TIMEOUT);
     it('dispatches what `wt coordinator dispatch` authorized', authorizesThroughTheCommand, TIMEOUT);
     it('never repeats a launch that Ctrl-C interrupted', survivesCtrlCDuringLaunch, TIMEOUT);
 });

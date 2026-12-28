@@ -10,10 +10,11 @@ import {IndexStore} from '../../index/index.js';
 import {buildLaneFilePath} from '../../paths/index.js';
 import {RuntimeCatalog} from '../../runtime/index.js';
 import {NirvanaLaneTaskRunner} from '../runtime/index.js';
+import {WatchAcceptApplier} from './accept/WatchAcceptApplier.js';
 import {WatchDispatcher} from './dispatch/WatchDispatcher.js';
 import {lanePinnedDispatchRuntime} from './dispatch/watchDispatchLaunch.js';
 import {loadDispatchPack} from './dispatch/watchDispatchPack.js';
-import {laneBindings, runtimeContext} from './dispatch/watchLaneBindings.js';
+import {laneBindings, laneRepositories, runtimeContext} from './dispatch/watchLaneBindings.js';
 import {ForegroundWatchMechanicalCycle} from './ForegroundWatchMechanicalCycle.js';
 import {WatchMechanicalLoop} from './WatchMechanicalLoop.js';
 import type {WatchPreflightResult} from './WatchPreflight.js';
@@ -26,15 +27,17 @@ export function createWatchMechanicalLoop(
     const {lane, indexId} = preflight;
     const clock = {now: () => new Date()};
     const runner = new NirvanaLaneTaskRunner({runtimeRoots: {resolveRuntimeRoot: (version) => catalog.getRuntimeRoot(version)}});
+    const effects = {
+        pack: () => loadDispatchPack(lane.laneDir, indexId), bindings: () => laneBindings(preflight),
+        runtime: lanePinnedDispatchRuntime, runner, clock, ids: {nextEventId: () => randomUUID()}
+    };
     return new WatchMechanicalLoop(new ForegroundWatchMechanicalCycle({
         context: () => runtimeContext(preflight, catalog, baseEnvironment),
         packRevision: pinnedPackSeal(lane.laneDir, indexId),
         runner,
         readySet: new WatchReadySetProjection({laneId: lane.laneId, laneDir: lane.laneDir, indexId}),
-        dispatcher: new WatchDispatcher({
-            pack: () => loadDispatchPack(lane.laneDir, indexId), bindings: () => laneBindings(preflight),
-            runtime: lanePinnedDispatchRuntime, runner, clock, ids: {nextEventId: () => randomUUID()}
-        }),
+        acceptor: new WatchAcceptApplier({...effects, repositories: () => laneRepositories(preflight)}),
+        dispatcher: new WatchDispatcher(effects),
         clock,
         ids: {nextTriggerId: () => randomUUID(), nextCycleId: () => randomUUID()}
     }));

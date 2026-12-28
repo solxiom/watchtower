@@ -81,7 +81,9 @@ async function publishOne(
 ): Promise<RepositoryPublicationResult> {
     const ref = `refs/heads/${binding.branch}`;
     const plan = buildPlan(context, 'publish-commits', repositoryId, [repositoryId], deps, {sha, ref, remote: binding.remote});
-    const outcome = await runOneEffect(context, plan, deps);
+    // The packaged push leaf runs in the context workspace, so each repository gets its own checkout there.
+    const runtimeContext = {...context.runtimeContext, workspace: binding.path, activeRepositoryId: repositoryId};
+    const outcome = await runOneEffect({...context, runtimeContext}, plan, deps);
     return toRepositoryResult(repositoryId, ref, binding.remote, sha, outcome);
 }
 
@@ -125,8 +127,11 @@ function buildPlan(
         taskId: binding.taskId,
         scope: declared.scope,
         targetIds: Object.freeze([...targetIds]),
-        parameters: Object.freeze({targetId, ...parameters}),
-        preconditionDigest: semanticDigest({laneId: context.laneId, targetId, snapshotDigest: context.snapshotDigest}),
+        // Both packaged Git tasks declare a closed, versioned request.
+        parameters: Object.freeze({schemaVersion: 1, targetId, ...parameters}),
+        // A push is identified by what it publishes, so a retry matches it and a later commit does not.
+        preconditionDigest: semanticDigest(effect === 'publish-commits' ? {laneId: context.laneId, targetId, ...parameters}
+            : {laneId: context.laneId, targetId, snapshotDigest: context.snapshotDigest}),
         idempotencyKey: computeIdempotencyKey(context.laneId, proposalId, effect, targetIds, context.snapshotDigest, context.policyVersion),
         snapshotDigest: context.snapshotDigest,
         policyVersion: context.policyVersion
@@ -167,16 +172,19 @@ async function runOneEffect(context: GitAcceptanceCycleContext, plan: EffectPlan
 }
 
 /**
- * Cross-cycle "already pushed" recognition: any prior `verified` record for
- * this exact effect and target set, under *any* idempotency key, means this
- * repository already committed and must never be pushed again — independent
- * of `buildPlan`'s per-cycle key. Runs before `classifyGitReplay`'s own-key
- * checks, which only ever see the *current* cycle's key.
+ * Cross-cycle "already done" recognition: any prior `verified` record for this
+ * exact effect and target set, under *any* idempotency key, means the effect
+ * already committed and must never be repeated — independent of `buildPlan`'s
+ * per-cycle key. A push must also match on its precondition digest: a
+ * repository published for one batch still has to be pushed for the next. Runs
+ * before `classifyGitReplay`'s own-key checks, which only ever see the
+ * *current* cycle's key.
  */
 function alreadyVerified(journal: JournalRead, plan: EffectPlan): EffectOutcome | null {
     const targets = new Set(plan.targetIds);
     const record = journal.records.find((entry) => entry.payload.phase === 'verified' && entry.payload.effect === plan.effect
-        && entry.payload.targetIds.length === targets.size && entry.payload.targetIds.every((id) => targets.has(id)));
+        && entry.payload.targetIds.length === targets.size && entry.payload.targetIds.every((id) => targets.has(id))
+        && (plan.effect !== 'publish-commits' || entry.payload.preconditionDigest === plan.preconditionDigest));
     return record === undefined ? null : {status: 'replayed', plan, recordedOutcome: record};
 }
 

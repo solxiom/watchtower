@@ -7,14 +7,17 @@
  */
 import type {WatcherPollReport} from '../../../contracts/coordinatorReplay.js';
 import type {ReadySetClassification} from '../../../contracts/scheduling.js';
+import type {WatchAcceptReport} from './accept/watchAcceptContracts.js';
 import type {WatchDispatchReport} from './dispatch/watchDispatchContracts.js';
 
 export const WATCH_TICK_PREFIX = 'WATCH_TICK';
 export const WATCH_TICK_ERROR_PREFIX = 'WATCH_TICK_ERROR';
 const MAX_ERROR_MESSAGE = 200;
 
-/** M0 work the watcher recognizes but did not complete: a waiting ready batch or an unhandled `accept`. */
+/** A unique ready batch waits because its dispatch was refused, failed, or is uncertain. */
 export const WATCHER_DISPATCH_DEFERRED = 'WATCHER_DISPATCH_DEFERRED';
+/** An `accept` holds its cursor because it was refused or its publication will be retried. */
+export const WATCHER_ACCEPT_DEFERRED = 'WATCHER_ACCEPT_DEFERRED';
 
 /**
  * Ready-set gates (`coordinator-automation.md` §5.3) the projection does not
@@ -29,6 +32,8 @@ export interface WatchReadySummary {
     readonly classification: ReadySetClassification;
     readonly pending: number;
     readonly candidateBatchIds: readonly string[];
+    /** Pending batches whose launch was verified; none of them is a candidate. */
+    readonly inFlight: readonly string[];
     readonly unevaluated: readonly string[];
 }
 
@@ -43,6 +48,8 @@ export interface WatchTickFailure {
 export interface WatchTickReport {
     readonly at: string;
     readonly poll: WatcherPollReport | null;
+    /** One entry per `accept` the poll reached, present even when the poll then failed. */
+    readonly accepts: readonly WatchAcceptReport[];
     readonly ready: WatchReadySummary | null;
     /** `null` when the ready set named no unique batch or the dispatch stage failed. */
     readonly dispatch: WatchDispatchReport | null;
@@ -58,9 +65,9 @@ export interface WatchMechanicalCycle {
 /** Renders one tick: at most one summary line, then one line per failed stage. */
 export function renderWatchTick(tick: number, report: WatchTickReport): readonly string[] {
     const lines = report.failures.map((failure) => renderWatchTickError(tick, report.at, failure));
-    if (report.poll === null && report.ready === null) return lines;
+    if (report.poll === null && report.ready === null && report.accepts.length === 0) return lines;
     return [`${WATCH_TICK_PREFIX} ${JSON.stringify({
-        at: report.at, tick, poll: pollFields(report.poll), readySet: report.ready, dispatch: report.dispatch,
+        at: report.at, tick, poll: pollFields(report.poll), accepts: report.accepts, readySet: report.ready, dispatch: report.dispatch,
         deferred: report.deferred
     })}`, ...lines];
 }

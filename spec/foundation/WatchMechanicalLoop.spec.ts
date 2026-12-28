@@ -4,11 +4,12 @@ import {
     type WatchHeartbeatTimer, type WatchMechanicalCycle, type WatchSignalSource, type WatchTerminationSignal, type WatchTickReport
 } from '../../src/foundation/task/watch/index.js';
 import {WatchReadySetProjection} from '../../src/foundation/task/watch/WatchReadySetProjection.js';
+import {appendPhase, planFor} from './coordinatorQueue/support/queueFixtures.js';
 import {activateWatchIndex, createWatchLaneFixture} from './support/watchPreflightFixtures.js';
 
 const REPORT: WatchTickReport = {
-    at: '2026-08-08T00:00:00.000Z', poll: null, dispatch: null, deferred: [], failures: [],
-    ready: {classification: 'none', pending: 0, candidateBatchIds: [], unevaluated: []}
+    at: '2026-08-08T00:00:00.000Z', poll: null, accepts: [], dispatch: null, deferred: [], failures: [],
+    ready: {classification: 'none', pending: 0, candidateBatchIds: [], inFlight: [], unevaluated: []}
 };
 
 class ManualTimer implements WatchHeartbeatTimer {
@@ -121,6 +122,38 @@ describe('ready-set projection over a real activated index', () => {
             expect(summary.pending).toBeGreaterThan(0);
             expect(summary.candidateBatchIds.length).toBeGreaterThan(0);
             expect(summary.unevaluated).toContain('endpoint-route');
+        } finally {
+            fixture.remove();
+        }
+    });
+
+    it('reports a dispatched batch as in flight until it is accepted, but keeps one in doubt a candidate', async () => {
+        const fixture = createWatchLaneFixture();
+        try {
+            await activateWatchIndex(fixture.laneDir);
+            const {lane, indexId} = await new WatchPreflight({runtimeCatalog: fixture.runtimeCatalog}).run({cwd: fixture.laneDir});
+            const project = () => new WatchReadySetProjection({laneId: lane.laneId, laneDir: fixture.laneDir, indexId}).project();
+            let sequence = 0;
+            const journal = (effect: 'dispatch-batch' | 'record-acceptance', batchId: string, ...phases: readonly ('attempted' | 'verified')[]): void => {
+                const plan = {...planFor(`${effect}-${batchId}`), laneId: lane.laneId, effect, targetIds: [batchId]};
+                for (const phase of phases) appendPhase(fixture.laneDir, plan, phase, sequence, `effect-${sequence++}`);
+            };
+            const before = await project();
+            const [batchA] = before.candidateBatchIds;
+
+            journal('dispatch-batch', batchA, 'attempted');
+            expect((await project()).candidateBatchIds).withContext('in doubt').toEqual(before.candidateBatchIds);
+
+            journal('dispatch-batch', batchA, 'verified');
+            const running = await project();
+            expect(running.inFlight).toEqual([batchA]);
+            expect(running.candidateBatchIds).toEqual(before.candidateBatchIds.filter((id) => id !== batchA));
+            expect(running.pending).toBe(before.pending);
+
+            journal('record-acceptance', batchA, 'attempted', 'verified');
+            const accepted = await project();
+            expect([accepted.inFlight, accepted.pending]).toEqual([[], before.pending - 1]);
+            expect(accepted.candidateBatchIds).not.toContain(batchA);
         } finally {
             fixture.remove();
         }

@@ -40,8 +40,8 @@ const JUDGMENTS: ReadonlyMap<string, Judgment> = new Map<string, Judgment>([
     ['worktree-specification-stale', ['D3', 'safety-escalation']]
 ]);
 
-/** M0 by rule, but its result is an effect; it stays unhandled and holds the cursor. */
-const DEFERRED_EFFECT_EVENT = 'accept';
+/** M0 by rule (`review-accept-v1`), but its result is an effect, so observing it is not handling it. */
+const EFFECT_EVENT = 'accept';
 
 export interface WatchRoute {
     readonly decisionClass: RoutingDecisionClass;
@@ -52,7 +52,7 @@ export interface WatchRoute {
 
 export function routeWatchEvent(candidate: TriggerCandidate): WatchRoute {
     if (OBSERVATIONS.has(candidate.eventType)) return {decisionClass: 'M0', triggerClass: 'routine-event', observed: true};
-    if (candidate.eventType === DEFERRED_EFFECT_EVENT) {
+    if (candidate.eventType === EFFECT_EVENT) {
         return {decisionClass: 'M0', triggerClass: 'routine-event', observed: false};
     }
     const judgment = JUDGMENTS.get(candidate.eventType);

@@ -14,7 +14,10 @@ Committed briefs for implementer/reviewer agents (operator dispatch).
 | [WATCHTOWER-WATCHER-M0-DISPATCH-INTEGRATION.md](WATCHTOWER-WATCHER-M0-DISPATCH-INTEGRATION.md) | `WATCHTOWER-WATCHER-DISPATCH-01` | M0 `dispatch-batch` from unique ready-set (0.1.4) — done |
 | [WATCHTOWER-WATCH-DISPATCH-AUTHORIZATION-INTEGRATION.md](WATCHTOWER-WATCH-DISPATCH-AUTHORIZATION-INTEGRATION.md) | `WATCHTOWER-WATCH-DISPATCH-AUTHORIZATION-01` | `wt coordinator dispatch subjects\|authorize\|routes` — **done** |
 | [WATCHTOWER-WORKER-EVENT-WRITER-INTEGRATION.md](WATCHTOWER-WORKER-EVENT-WRITER-INTEGRATION.md) | `WATCHTOWER-WORKER-EVENT-WRITER-01` | **`wt worker event append`** + leaf — **done** (`0.1.5`) |
-| [WATCHTOWER-WATCHER-ACCEPT-INTEGRATION.md](WATCHTOWER-WATCHER-ACCEPT-INTEGRATION.md) | `WATCHTOWER-WATCHER-ACCEPT-01` | **`accept` → `record-acceptance` (+ publish)** on watch tick — **next** |
+| [WATCHTOWER-WATCHER-ACCEPT-INTEGRATION.md](WATCHTOWER-WATCHER-ACCEPT-INTEGRATION.md) | `WATCHTOWER-WATCHER-ACCEPT-01` | `accept` → `record-acceptance` (+ publish) on watch tick — **commit WIP on main, then review** |
+| [WATCHTOWER-WATCHER-UNCERTAIN-DISPATCH-01.md](WATCHTOWER-WATCHER-UNCERTAIN-DISPATCH-01.md) | `WATCHTOWER-WATCHER-UNCERTAIN-DISPATCH-01` | **Next** — uncertain `dispatch-batch` recovery + `WATCH_TICK` guidance (**after ACCEPT merged**) |
+| [WATCHTOWER-STATUS-OPERATOR-DASHBOARD-01.md](WATCHTOWER-STATUS-OPERATOR-DASHBOARD-01.md) | `WATCHTOWER-STATUS-DASHBOARD-01` | **`wt status` dashboard** — pack % progress, active batch phase, managed tmux, human UI (not JSON dump) |
+| [WATCHTOWER-STATUS-MANAGED-WORKER-SESSIONS-01.md](WATCHTOWER-STATUS-MANAGED-WORKER-SESSIONS-01.md) | *(folded into dashboard)* | Per-batch tmux list — see dashboard brief |
 | [WATCHTOWER-OPERATOR-RUNTIME-STAGING.md](WATCHTOWER-OPERATOR-RUNTIME-STAGING.md) | `WATCHTOWER-OP-RUNTIME-01` | **Problem 1** (done) — stage runtime on init |
 
 **Order:** … → dispatch → authorize → worker writer → **accept on watch** → **uncertain dispatch** → then Mediora + `wt watch`.

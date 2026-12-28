@@ -36,6 +36,12 @@ export function readDispatchPhase(laneDir: string, batchId: string): DispatchPha
     return dispatchPhase(readEffectJournal(laneDir, nodeEffectFileSystem).records, batchId);
 }
 
+/** Batches whose launch was verified. Acceptance is a separate fact. */
+export function dispatchedBatches(laneDir: string, batchIds: readonly string[]): readonly string[] {
+    const {records} = readEffectJournal(laneDir, nodeEffectFileSystem);
+    return batchIds.filter((batchId) => dispatchPhase(records, batchId) === 'dispatched');
+}
+
 /** Launches of this batch that provably failed; each needs a new proposal before a retry. */
 export function failedDispatchKeys(laneDir: string, batchId: string): readonly string[] {
     return [...latestPhases(readEffectJournal(laneDir, nodeEffectFileSystem).records, batchId)]

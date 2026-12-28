@@ -352,6 +352,9 @@ directly to two declared effect types, `record-acceptance` and
   declared bindings. Publication pushes each bound repository in declared
   order; a partial failure records `publication-partial` and retries only the
   repositories that did not verify, never the ones that already pushed.
+  A push is identified by its repository, commit, ref, and remote, so a later
+  commit of the same repository is a new push. Each push runs in its own
+  repository's checkout.
   Acceptance and publication remain distinct effect plans and distinct
   idempotency keys, so acceptance can succeed while publication is partial or
   retried.
