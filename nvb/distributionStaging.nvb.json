@@ -22,6 +22,11 @@
       runnerOpts: {},
       handle: { handler: "CopyHandler", args: [{ src: "runtime/**/*", dest: "dist/runtime" }], type: "auto", preferType: "async" }
     },
+    'dist:compose-runtime-manifest': {
+      doc: { summary: "Bind the packaged runtime manifest to the exact shipped runtime bytes.", usage: "Internal distribution task." },
+      runnerOpts: {},
+      handle: { handler: "CommandHandler", args: [{ name: "node", args: ["./scripts/composePackagedRuntimeManifest.mjs"] }], type: "auto" }
+    },
     'dist:copy-knowledge': {
       doc: { summary: "Copy the versioned coordinator knowledge pack into the package.", usage: "Internal distribution task." },
       runnerOpts: {},

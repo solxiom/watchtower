@@ -15,13 +15,14 @@ const OWNED_MODULES = readdirSync(PATHS_DIR)
 const L2_PLUS_IMPORT = /from\s+['"]\.\.\/(discovery|bindings|read|status|init|pack|upgrade|observation|lifecycle)\//;
 
 describe('paths domain inventory (FR-12)', () => {
-    it('owns exactly four modules plus the barrel', () => {
+    it('owns exactly five modules plus the barrel', () => {
         const modules = OWNED_MODULES.map((file) => relative(PATHS_DIR, file)).sort();
         expect(modules).toEqual([
             'DataRoot.ts',
             'canonicalPaths.ts',
             'dataHomeResolver.ts',
             'index.ts',
+            'packageRoot.ts',
             'workspaceResolver.ts'
         ]);
     });

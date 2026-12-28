@@ -15,6 +15,8 @@ export type {
     ManagedLinkSourceKind,
     ManagedLinkSourceObservation
 } from './managedLinkFileSystem.js';
+export {PackagedRuntimeStager} from './PackagedRuntimeStager.js';
+export type {PackagedRuntimeStagerOptions} from './PackagedRuntimeStager.js';
 export {parseInstallManifest} from './installManifestReader.js';
 export {readStagedRuntimeManifest} from './stagedRuntimeManifestReader.js';
 export {isManagedBinPath} from './managedLinkPlanner.js';

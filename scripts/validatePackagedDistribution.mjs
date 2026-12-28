@@ -18,13 +18,15 @@ async function regular(path, executable = false) {
     if (!status.isFile() || status.isSymbolicLink()) failure('DIST_ASSET_INVALID', path);
     if (executable && (status.mode & 0o111) === 0) failure('DIST_ASSET_MODE_INVALID', path);
 }
-async function knowledge(manifest) {
-    if (!Array.isArray(manifest.assets)) failure('DIST_MANIFEST_INVALID', join(DIST_ROOT, 'knowledge', 'manifest.json'));
+async function manifestAssets(kind, root) {
+    const source = join(DIST_ROOT, kind, 'manifest.json');
+    const manifest = object(await json(source), source);
+    if (!Array.isArray(manifest.assets) || manifest.assets.length === 0) failure('DIST_MANIFEST_INVALID', source);
     for (const raw of manifest.assets) {
-        const item = object(raw, join(DIST_ROOT, 'knowledge', 'manifest.json'));
-        if (typeof item.path !== 'string' || typeof item.sha256 !== 'string' || typeof item.mode !== 'string') failure('DIST_MANIFEST_INVALID', join(DIST_ROOT, 'knowledge', 'manifest.json'));
-        const target = resolve(DIST_ROOT, 'knowledge', item.path);
-        if (!contained(join(DIST_ROOT, 'knowledge'), target)) failure('DIST_PATH_ESCAPE', target);
+        const item = object(raw, source);
+        if (typeof item.path !== 'string' || typeof item.sha256 !== 'string' || typeof item.mode !== 'string') failure('DIST_MANIFEST_INVALID', source);
+        const target = resolve(root, item.path);
+        if (!contained(root, target)) failure('DIST_PATH_ESCAPE', target);
         await regular(target, item.mode === '0755');
         if (`sha256:${createHash('sha256').update(await readFile(target)).digest('hex')}` !== item.sha256) failure('DIST_MANIFEST_CHECKSUM_MISMATCH', target);
     }
@@ -60,7 +62,8 @@ async function links(root) {
 async function verify() {
     for (const path of ['bin/wt.js', 'src/cli.js', 'help/help.json', 'runtime/manifest.json', 'knowledge/manifest.json', 'runtime-nvb/nvb-manifest.json', 'runtime-nvb/runtime-nvb.json', 'runtime-nvb/runtime-nvb.js', 'runtime-nvb/task-catalog.json']) await regular(join(DIST_ROOT, path), path === 'bin/wt.js');
     await closure(object(await json(join(DIST_ROOT, 'package.json')), join(DIST_ROOT, 'package.json')));
-    await knowledge(object(await json(join(DIST_ROOT, 'knowledge', 'manifest.json')), join(DIST_ROOT, 'knowledge', 'manifest.json')));
+    await manifestAssets('knowledge', join(DIST_ROOT, 'knowledge'));
+    await manifestAssets('runtime', DIST_ROOT);
     await catalog(object(await json(join(RUNTIME_ROOT, 'task-catalog.json')), join(RUNTIME_ROOT, 'task-catalog.json')));
     await links(DIST_ROOT); process.stdout.write('{"ok":true,"distribution":"validated"}\n');
 }

@@ -46,7 +46,25 @@ wt init <lane-slug> \
 The `--runtime` value must equal the `runtimeVersion` field from `wt version
 --json` and from `dist/runtime/manifest.json` in the package you installed.
 
-Use `--dry-run` first to preview files, bindings, and index entries without writing.
+Use `--dry-run` first to preview files, bindings, and index entries without
+writing to the repository.
+
+### First init stages the runtime
+
+`npm install -g` only puts `wt` on `PATH`. The first `wt init` that requests the
+packaged `--runtime` version, with or without `--dry-run`, copies that runtime
+and its knowledge pack into the Watchtower data home:
+
+```text
+${WATCHTOWER_DATA_HOME:-${XDG_DATA_HOME:-~/.local/share}/watchtower}/
+  runtimes/0.1.0/
+  knowledge/0.1.0/
+```
+
+No manual staging step is needed. Staged versions are read-only and are never
+overwritten: later inits reuse them, and reinstalling a rebuilt package with the
+same version number does not replace them. A `--runtime` version that is neither
+packaged nor already staged is refused.
 
 Init refuses unaccepted, unsealed, uncommitted, or critically drifted packs.
 

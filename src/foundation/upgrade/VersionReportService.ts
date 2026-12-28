@@ -1,9 +1,9 @@
-import {existsSync, readFileSync} from 'node:fs';
-import {dirname, join} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
 import {createWatchtowerError, type InstallManifestV1} from '../../contracts/index.js';
 import type {KnowledgeManifestV1, RuntimeManifestV1} from '../../contracts/runtimeKnowledgeManifests.js';
 import {resolveLane} from '../discovery/index.js';
+import {resolvePackageRoot} from '../paths/index.js';
 import {RuntimeCatalog, parseInstallManifest, parseKnowledgeManifest, parseRuntimeManifest} from '../runtime/index.js';
 
 export interface VersionReport {
@@ -23,7 +23,7 @@ export interface VersionReportServiceOptions {
     readonly readText?: (path: string) => string;
 }
 
-const packageRoot = findPackageRoot(dirname(fileURLToPath(import.meta.url)));
+const packageRoot = resolvePackageRoot();
 const packageVersion = readJson(join(packageRoot, 'package.json')).version;
 
 export class VersionReportService {
@@ -90,17 +90,6 @@ function readJson(path: string): {readonly version: string} {
         if (typeof value === 'object' && value !== null && 'version' in value && typeof value.version === 'string') return {version: value.version};
     } catch { /* package boundary reports a normal internal error when used */ }
     throw createWatchtowerError('ERR_INTERNAL', {operation: 'read version report', target: 'package.json', remediation: 'Restore a package.json that declares the Watchtower CLI version.'});
-}
-
-function findPackageRoot(start: string): string {
-    let current = start;
-    while (true) {
-        if (existsSync(join(current, 'package.json'))) return current;
-        const parent = dirname(current);
-        if (parent === current) break;
-        current = parent;
-    }
-    throw createWatchtowerError('ERR_INTERNAL', {operation: 'read version report', target: 'package.json', remediation: 'Restore the package root and its package.json file.'});
 }
 
 function newest(values: readonly string[]): string | null {

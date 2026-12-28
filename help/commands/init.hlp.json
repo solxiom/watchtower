@@ -8,9 +8,9 @@
     {"name": "impl-pack", "description": "Required existing implementation-pack directory, absolute or control-home-relative.", "optional": false},
     {"name": "coordinator-routing", "description": "Required local version 1 coordinator routing policy JSON file.", "optional": false},
     {"name": "scope", "description": "Optional schemaVersion 1 local repository bindings JSON file.", "optional": true},
-    {"name": "runtime", "description": "Installed compatible runtime version; required to apply, optional for --dry-run.", "optional": true},
+    {"name": "runtime", "description": "Packaged runtime version (staged into the data home on first use) or another installed version; required to apply, optional for --dry-run.", "optional": true},
     {"name": "workspace", "description": "Optional existing control-home Git worktree.", "optional": true},
     {"name": "update-gitignore", "description": "Authorize init to add /.watchtower/ Git-ignore coverage, restored on a pre-commit failure.", "optional": true},
-    {"name": "dry-run", "description": "Render the complete preflight plan without creating directories, files, or links.", "optional": true}
+    {"name": "dry-run", "description": "Render the complete preflight plan without creating the lane or changing the repository; a packaged --runtime is still staged into the data home.", "optional": true}
   ]
 }

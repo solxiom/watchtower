@@ -4,8 +4,8 @@ import {isAbsolute, join, resolve} from 'node:path';
 import {cmd} from '@nirvana/base/terminal';
 import type {RepositoryBinding, WorktreeMode} from '../../contracts/types.js';
 import type {StatusWarningCode} from '../../contracts/statusModels.js';
-import {RuntimeCatalog} from '../runtime/index.js';
-import {RuntimeCatalogError} from '../../contracts/runtimeCatalog.js';
+import {PackagedRuntimeStager} from '../runtime/index.js';
+import {RuntimeCatalogError, type RuntimeCatalogReason} from '../../contracts/runtimeCatalog.js';
 import {buildLanePath, canonicalizePath, safePathTarget} from '../paths/index.js';
 import {discoverHomeLanes} from '../discovery/index.js';
 import {StatusLaneInputReader} from '../status/index.js';
@@ -20,7 +20,17 @@ const MAX_JSON_BYTES = 256 * 1024;
 const BINDING_KEYS = ['id', 'path', 'branch', 'worktreeMode', 'role', 'access'];
 const SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/u;
 
+const RUNTIME_REMEDIATION: Readonly<Record<RuntimeCatalogReason, string>> = Object.freeze({
+    VERSION_ALREADY_INSTALLED: 'Retry init; another process published this runtime version.',
+    VERSION_NOT_INSTALLED: 'Install a compatible immutable runtime version before init.',
+    INVALID_VERSION_STRING: 'Use semantic-version syntax for --runtime.',
+    STAGING_VALIDATION_FAILED: 'Runtime or knowledge bytes do not match their manifest; reinstall Watchtower from a complete `nvb dist` package, or remove the corrupt version from the data home.',
+    STAGING_IO_ERROR: 'Make the Watchtower data home writable, wait for any other init to finish, and retry.'
+});
+
 export class InitPreflightHost implements InitPreflightPort {
+    constructor(private readonly runtimes: Pick<PackagedRuntimeStager, 'ensure'> = new PackagedRuntimeStager()) {}
+
     resolveWorkspace(explicit: string | undefined, cwd: string): string {
         const workspace = resolveWorkspace(explicit, cwd);
         if (resolveRepositoryRoot(workspace) !== workspace) unavailable(workspace, 'Use the canonical root of a Git worktree.');
@@ -53,10 +63,11 @@ export class InitPreflightHost implements InitPreflightPort {
         try { cmd.execSync({command: 'git', args: ['check-ignore', '--quiet', '.watchtower/'], options: {cwd: controlHome, stdio: 'ignore'}}); return true; }
         catch { return false; }
     }
+    /** §11.1 step 10: a packaged version is staged on first use; any other version must already be installed. */
     runtimeRoot(version: string): string {
-        try { return new RuntimeCatalog().getRuntimeRoot(version); }
+        try { return this.runtimes.ensure(version); }
         catch (error) {
-            if (error instanceof RuntimeCatalogError) unavailable(version, 'Install a compatible immutable runtime version before init.');
+            if (error instanceof RuntimeCatalogError) unavailable(`${version}: ${error.subject}`, RUNTIME_REMEDIATION[error.reason]);
             throw error;
         }
     }

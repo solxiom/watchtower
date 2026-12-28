@@ -55,6 +55,8 @@ export interface InitEffectFixtureOptions {
     readonly extraRepository?: boolean;
     readonly runtimeVersion?: string | undefined;
     readonly updateGitignore?: boolean;
+    /** Leave the data home empty, as after a first global install; pair with `runtimeVersion: undefined`. */
+    readonly emptyDataHome?: boolean;
     /** Omit the `/.watchtower/` ignore line so `--update-gitignore` has work to do. */
     readonly gitignoreCovered?: boolean;
 }
@@ -68,8 +70,10 @@ export function makeInitEffectFixture(options: InitEffectFixtureOptions = {}): I
     stageControlHome(controlHome, options);
     if (options.extraRepository === true) stageExtraRepository(root, controlHome);
     stageAuthoringLane(controlHome);
-    stageRuntime(dataHome);
-    stageKnowledge(dataHome);
+    if (options.emptyDataHome !== true) {
+        stageRuntime(dataHome);
+        stageKnowledge(dataHome);
+    }
     // Restored by `remove()` so this fixture never leaks its isolated data
     // home into another spec running in the same Jasmine process.
     const previousDataHome = process.env.WATCHTOWER_DATA_HOME;

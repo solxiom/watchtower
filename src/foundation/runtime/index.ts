@@ -3,8 +3,8 @@
 //   - leaf process port internals (see runtime/leaf/index.ts)
 export {RuntimeCatalog} from './catalog/index.js';
 export type {RuntimeCatalogOptions} from './catalog/index.js';
-export {ManagedAssets, LaneTaskProfileInstaller} from './distribution/index.js';
-export type {ManagedAssetsOptions, LaneTaskProfileInstallRequest} from './distribution/index.js';
+export {ManagedAssets, LaneTaskProfileInstaller, PackagedRuntimeStager} from './distribution/index.js';
+export type {ManagedAssetsOptions, LaneTaskProfileInstallRequest, PackagedRuntimeStagerOptions} from './distribution/index.js';
 export {
     COMPATIBILITY_NAMES,
     resolveCompatibilityName,
