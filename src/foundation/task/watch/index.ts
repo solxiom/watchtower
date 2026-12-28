@@ -28,3 +28,9 @@ export {
 export type {NodeWatchHeartbeatWriterDeps} from './nodeWatchHeartbeatWriter.js';
 export {createNodeWatchSignalSource, nodeEventLoopKeepAlive, nodeWatchSignalSource} from './watchProcessSignals.js';
 export type {WatchEventLoopKeepAlive, WatchSignalSource, WatchTerminationSignal} from './watchProcessSignals.js';
+export {DispatchAuthorizationService} from './authorize/DispatchAuthorizationService.js';
+export type {DispatchCommandRequest} from './authorize/DispatchAuthorizationService.js';
+export {MAX_EXPIRY_HOURS} from './authorize/dispatchAuthorizationContracts.js';
+export type {AttestedEndpoint, DispatchAuthorizeReason} from './authorize/dispatchAuthorizationContracts.js';
+export {WatchDispatchRefusal} from './dispatch/watchDispatchContracts.js';
+export type {WatchDispatchReason} from './dispatch/watchDispatchContracts.js';

@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import type {IndexBuildAuthorization} from '../../../contracts/indexBuild.js';
-import type {ProposalOrigin, ProposalType} from '../../../contracts/proposals.js';
+import type {DecisionProposal, ProposalOrigin, ProposalType} from '../../../contracts/proposals.js';
 import {PROPOSAL_ORIGINS, PROPOSAL_TYPES} from '../../../contracts/proposals.js';
 import {validateProposalShape} from '../../proposal/index.js';
 import type {
@@ -29,19 +29,18 @@ export class DurableIndexBuildAuthorizationSource implements IndexBuildAuthoriza
     }
 
     private parse(path: string, text: string): IndexBuildAuthorization {
-        const value = parseJson(text, path);
-        const capsule = exact(value, ['schemaVersion', 'proposal', 'currentState'], 'capsule');
-        number(capsule.schemaVersion, 'capsule.schemaVersion', CAPSULE_SCHEMA_VERSION);
-        const proposal = validateProposalShape(capsule.proposal);
-        const state = validationContext(capsule.currentState, path);
-        return {proposal, currentState: state, revalidate: () => this.readFromPath(path)};
+        const {proposal, state} = parseAuthorizationCapsule(text, path);
+        return {proposal, currentState: state, revalidate: () => parseAuthorizationCapsule(readFileSync(path, 'utf8'), path)};
     }
+}
 
-    private readFromPath(path: string): {readonly proposal: unknown; readonly state: ValidationContext} {
-        const capsule = exact(parseJson(readFileSync(path, 'utf8'), path), ['schemaVersion', 'proposal', 'currentState'], 'capsule');
-        number(capsule.schemaVersion, 'capsule.schemaVersion', CAPSULE_SCHEMA_VERSION);
-        return {proposal: validateProposalShape(capsule.proposal), state: validationContext(capsule.currentState, path)};
-    }
+/** The one capsule grammar, over bytes that need not be on disk yet; `subject` names them in a failure. */
+export function parseAuthorizationCapsule(
+    text: string, subject: string
+): {readonly proposal: DecisionProposal; readonly state: ValidationContext} {
+    const capsule = exact(parseJson(text, subject), ['schemaVersion', 'proposal', 'currentState'], 'capsule');
+    number(capsule.schemaVersion, 'capsule.schemaVersion', CAPSULE_SCHEMA_VERSION);
+    return {proposal: validateProposalShape(capsule.proposal), state: validationContext(capsule.currentState, subject)};
 }
 
 function validationContext(value: unknown, path: string): ValidationContext {

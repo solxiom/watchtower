@@ -26,9 +26,21 @@ export interface WatchDispatchAuthorization {
 }
 
 export function readDispatchAuthorization(laneDir: string, laneId: string, batchId: string): WatchDispatchAuthorization {
-    const authorization = readCapsule(laneDir);
+    const authorization = readDispatchCapsule(laneDir);
+    if (authorization === null) {
+        throw new WatchDispatchRefusal('WATCH_DISPATCH_AUTHORIZATION_MISSING',
+            `The lane holds no ${WATCH_DISPATCH_CAPSULE_PATH}; the watcher may not author one.`);
+    }
     const proposal = validateProposalShape(authorization.proposal);
     const state = authorization.currentState;
+    requireDispatchAuthority(proposal, state, laneId, batchId);
+    return {proposal, state, reread: () => authorization.revalidate()};
+}
+
+/** What makes a well-formed capsule spendable by the watcher for this lane and batch. */
+export function requireDispatchAuthority(
+    proposal: DecisionProposal, state: ValidationContext, laneId: string, batchId: string
+): void {
     const {body} = proposal;
     if (body.type !== 'select-ready-batch' || body.batchId !== batchId) {
         throw mismatch(`The capsule does not authorize dispatching ${batchId}.`);
@@ -38,13 +50,19 @@ export function readDispatchAuthorization(laneDir: string, laneId: string, batch
         throw mismatch('The watcher may spend only a capsule with origin M0-system and class M0.');
     }
     if (proposal.requestedEffects.length !== 1) throw mismatch('The capsule must request exactly one dispatch-batch effect.');
-    return {proposal, state, reread: () => authorization.revalidate()};
+}
+
+export function requireAdmittedEndpoint(route: WorkerRoute, state: ValidationContext): void {
+    if (state.routingPolicy.activeEndpointPool.includes(route.endpointId)
+        && state.endpointState.some(({endpointId}) => endpointId === route.endpointId)) return;
+    throw new WatchDispatchRefusal('WATCH_DISPATCH_ENDPOINT_NOT_ADMITTED',
+        `The capsule does not admit endpoint ${route.endpointId} with reserved capacity.`);
 }
 
 export function readWorkerRoute(laneDir: string, batchId: string): WorkerRoute {
     const text = guarded('WATCH_DISPATCH_ROUTE_INVALID', () => readOwnedLaneFile(laneDir, WORKER_ROUTES_PATH));
     if (text === null) throw missingRoute(batchId);
-    const matches = guarded('WATCH_DISPATCH_ROUTE_INVALID', () => parseRoutes(text)).filter((route) => route.batchId === batchId);
+    const matches = guarded('WATCH_DISPATCH_ROUTE_INVALID', () => parseWorkerRoutes(text)).filter((route) => route.batchId === batchId);
     if (matches.length === 0) throw missingRoute(batchId);
     if (matches.length > 1) {
         throw new WatchDispatchRefusal('WATCH_DISPATCH_ROUTE_INVALID', `${WORKER_ROUTES_PATH} routes ${batchId} more than once.`);
@@ -52,17 +70,16 @@ export function readWorkerRoute(laneDir: string, batchId: string): WorkerRoute {
     return matches[0];
 }
 
-function readCapsule(laneDir: string): CoordinatorAuthorization {
+/** `null` when the lane holds no capsule; an unusable one is a refusal. */
+export function readDispatchCapsule(laneDir: string): CoordinatorAuthorization | null {
     const text = guarded('WATCH_DISPATCH_AUTHORIZATION_INVALID', () => readOwnedLaneFile(laneDir, WATCH_DISPATCH_CAPSULE_PATH));
-    if (text === null) {
-        throw new WatchDispatchRefusal('WATCH_DISPATCH_AUTHORIZATION_MISSING',
-            `The lane holds no ${WATCH_DISPATCH_CAPSULE_PATH}; the watcher may not author one.`);
-    }
+    if (text === null) return null;
     return guarded('WATCH_DISPATCH_AUTHORIZATION_INVALID',
         () => new DurableIndexBuildAuthorizationSource(WATCH_DISPATCH_CAPSULE_PATH).read(laneDir));
 }
 
-function parseRoutes(text: string): readonly WorkerRoute[] {
+/** The closed document grammar; whether one batch is routed twice is the reader's question. */
+export function parseWorkerRoutes(text: string): readonly WorkerRoute[] {
     if (hasDuplicateJsonObjectKey(text)) throw new Error(`${WORKER_ROUTES_PATH} repeats an object member.`);
     const value: unknown = JSON.parse(text);
     const document = typeof value === 'object' && value !== null ? value as Record<string, unknown> : {};

@@ -34,6 +34,9 @@ export type {
     TaskCatalogCompositionSuccess
 } from './catalog/index.js';
 export {
+    DispatchAuthorizationService,
+    MAX_EXPIRY_HOURS,
+    WatchDispatchRefusal,
     WatchPreflight,
     WatchAttachment,
     WatchHeartbeat,
@@ -48,6 +51,10 @@ export {
     WATCH_HEARTBEAT_RELATIVE_PATH
 } from './watch/index.js';
 export type {
+    AttestedEndpoint,
+    DispatchAuthorizeReason,
+    DispatchCommandRequest,
+    WatchDispatchReason,
     WatchPreflightOptions,
     WatchPreflightQuery,
     WatchPreflightResult,

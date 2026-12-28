@@ -36,6 +36,12 @@ export function readDispatchPhase(laneDir: string, batchId: string): DispatchPha
     return dispatchPhase(readEffectJournal(laneDir, nodeEffectFileSystem).records, batchId);
 }
 
+/** Launches of this batch that provably failed; each needs a new proposal before a retry. */
+export function failedDispatchKeys(laneDir: string, batchId: string): readonly string[] {
+    return [...latestPhases(readEffectJournal(laneDir, nodeEffectFileSystem).records, batchId)]
+        .filter(([, phase]) => phase === 'failed').map(([key]) => key).sort();
+}
+
 export function overlayLiveState(capsule: ValidationContext, live: LiveStateInput): ValidationContext {
     const {records} = readEffectJournal(live.laneDir, nodeEffectFileSystem);
     const accepted = verifiedAcceptedTargets(live.laneDir);
@@ -54,11 +60,14 @@ export function overlayLiveState(capsule: ValidationContext, live: LiveStateInpu
 }
 
 /** Phases of one idempotency key are appended in order, so its last record is its outcome. */
-function dispatchPhase(records: readonly EffectJournalRecord[], batchId: string): DispatchPhase {
-    const latest = new Map(records
+function latestPhases(records: readonly EffectJournalRecord[], batchId: string): ReadonlyMap<string, string> {
+    return new Map(records
         .filter(({payload}) => payload.effect === 'dispatch-batch' && payload.targetIds.includes(batchId))
         .map(({payload}) => [payload.idempotencyKey, payload.phase]));
-    const phases = [...latest.values()];
+}
+
+function dispatchPhase(records: readonly EffectJournalRecord[], batchId: string): DispatchPhase {
+    const phases = [...latestPhases(records, batchId).values()];
     if (phases.some((phase) => phase !== 'verified' && phase !== 'failed')) return 'in-doubt';
     if (phases.includes('verified')) return 'dispatched';
     return phases.length > 0 ? 'failed' : 'none';

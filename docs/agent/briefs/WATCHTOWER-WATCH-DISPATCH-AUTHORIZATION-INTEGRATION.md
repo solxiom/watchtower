@@ -1,6 +1,6 @@
 # Implementation brief — watch-dispatch authorization capsule (`WATCH_DISPATCH_AUTHORIZATION_MISSING`)
 
-**Status:** Ready for implementer  
+**Status:** ✅ Done (`WATCHTOWER-WATCH-DISPATCH-AUTHORIZATION-01`, `feat(coordinator): authorize watch-dispatch capsule and worker routes`, runtime **0.1.4** unchanged)  
 **Repository:** `/home/kavan/Projects/watchtower` only  
 **Task ID:** `WATCHTOWER-WATCH-DISPATCH-AUTHORIZATION-01`  
 **Blocks:** Mediora **`wt watch --lane=m1-server-platform`** spending authority to launch **MSP-01** (dispatch code ships at **0.1.4** but refuses without capsule + routes)  

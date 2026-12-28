@@ -857,7 +857,43 @@ one detached tmux session named `<TMUX_PREFIX>-batch-<batchId>` and reports succ
 only if the session outlives a short settle window. tmux refuses a duplicate name.
 
 Both files must be regular files owned by the watching account and not writable by
-other users. The watcher never writes either one.
+other users. The watcher never writes either one. An operator writes both with
+`wt coordinator dispatch` ([v1.md §11.4](v1.md#114-wt-watch)), which judges a
+candidate with the same parser, overlay, and validator before it writes.
+
+The capsule's two acceptance records are never generated. An independent reviewer
+commits one document per predecessor to a repository bound to the lane:
+
+```json
+{
+  "schemaVersion": 1,
+  "verdict": "accept",
+  "reviewerRole": "reviewer",
+  "independent": true,
+  "reviewerSessionId": "review-session-7",
+  "subjectKind": "index",
+  "subjectId": "<index generation id>",
+  "subjectRevision": 1,
+  "subjectDigest": "sha256:<pack manifest digest>",
+  "packSealId": "sha256:<pack seal>",
+  "journalIdentity": null
+}
+```
+
+The schema is `schemas/predecessor-acceptance-document.schema.json`. The `subject*`,
+`packSealId`, and `journalIdentity` values come from
+`wt coordinator dispatch subjects`:
+
+| Kind | Accepts |
+|------|---------|
+| `index` | The active pack-index generation. A generation is immutable, so its revision is always 1 |
+| `projection` | The current checkpoint of `coordinator/journal/coordinator-events.jsonl`. Its revision is the event count plus one |
+
+One reviewer session accepts both. A rebuilt index or a new coordinator event makes
+the matching record stale for the next authorization; it does not revoke a capsule
+already written. The command adds the repository, path, digest, and committed state
+from the file and Git. Git proves that a record is committed, not who wrote it:
+independence is the reviewer's statement.
 
 `worker-routes.json` is a closed contract. It holds no command, path, or shell text:
 
@@ -879,6 +915,9 @@ other users. The watcher never writes either one.
 
 `cliAdapterId` is `codex-cli` or `claude-cli`. `effort` is `minimal`, `low`,
 `medium`, `high`, `xhigh`, or `max`; the CLI decides which its model accepts.
+`endpointId` must be one of the endpoints the operator attests in the capsule, where
+it appears both in `routingPolicy.activeEndpointPool` and, with its capacity pool, in
+`endpointState`. No live source proves that capacity.
 `osUser` may not be `root`. A route for another account runs through `sudo -n`, so
 the watching account needs passwordless `sudo` to it. The packaged task builds the
 command and adds no permission-bypass flag: a worker follows its account's own
@@ -1079,6 +1118,8 @@ producer, policy version, and relevant artifact digests.
 | `wt coordinator cycle --trigger=<event-id> [--dry-run]` | Yes unless dry-run | Route and process one idempotent cycle |
 | `wt coordinator escalate [--cycle=<id>] --reason=<text>` | Yes | Open an attention operator session and any policy-required safety hold |
 | `wt coordinator resolution show|propose|sync-check|resume ...` | Varies | Run the bounded specification-resolution lifecycle |
+| `wt coordinator dispatch subjects` | No | Show what a reviewer must accept before a dispatch is authorized (§14.1) |
+| `wt coordinator dispatch authorize|routes ... <--dry-run\|--apply>` | Yes with `--apply` | Write the watcher's dispatch capsule or the worker routes (§14.1) |
 | `wt coordinator ask` | Journal only | Run one bounded advisory turn |
 | `wt coordinator session` | Journal only | Create a session and foreground attachment |
 | `wt coordinator session attach <id> [--observe]` | No | Attach to an existing session without changing lifecycle |

@@ -6,16 +6,19 @@
  * Only two things are substituted, both through `PATH`/`HOME`: `tmux` is the real
  * binary bound to a private socket, and `codex` is a script that records its
  * arguments, so neither the operator's sessions nor a paid agent is reachable.
- * The capsule holds fixture reviewer records; no product command creates one.
+ * One proof has `wt coordinator dispatch` write the capsule from committed reviewer
+ * records; the others start from a fixture capsule.
  */
 import {spawn, spawnSync} from 'node:child_process';
-import {existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync} from 'node:fs';
 import {userInfo} from 'node:os';
 import {dirname, join} from 'node:path';
+import type {AcceptanceSubject} from '../../src/foundation/task/watch/authorize/dispatchAuthorizationContracts.js';
 import {loadDispatchPack} from '../../src/foundation/task/watch/dispatch/watchDispatchPack.js';
 import {FUTURE, MANIFEST_DIGEST} from '../foundation/proposal/support/proposalFixtures.js';
 import {makeInitEffectFixture, type InitEffectFixture} from '../foundation/fixtures/initEffectFixture.js';
 import {CAPSULE, LANE, ROUTE, ROUTES, dispatchCapsule} from '../foundation/watchDispatch/support/watchDispatchFixture.js';
+import {reviewerDocument} from '../foundation/watchDispatch/support/dispatchAuthorizeFixture.js';
 import {installFreshPrefix, removeInstalledPrefix, type InstalledPrefix} from './support/installedPrefixFixture.js';
 
 const DIST_MANIFEST = join(process.cwd(), 'dist', 'runtime', 'manifest.json');
@@ -145,6 +148,45 @@ async function dispatchesOnce(): Promise<void> {
     expect(tmux('list-sessions', '-F', '#{session_name}').trim()).toBe('wtdispatch-batch-B1');
 }
 
+function dispatchCommand(...args: readonly string[]): {readonly status: number | null; readonly output: string} {
+    const run = spawnSync(join(installed.prefix, 'bin', 'wt'), ['coordinator', 'dispatch', ...args, '--lane=dispatch-lane', '--json', '--no-color'],
+        {cwd: fixture.controlHome, encoding: 'utf8', timeout: 120_000, env: environment()});
+    return {status: run.status, output: `${run.stdout}${run.stderr}`};
+}
+
+/** The operator's whole path: read the subjects, commit a review of them, preview, apply, watch. */
+async function authorizesThroughTheCommand(): Promise<void> {
+    const {subjects} = (JSON.parse(dispatchCommand('subjects').output) as {
+        data: {subjects: {index: AcceptanceSubject; projection: AcceptanceSubject}};
+    }).data;
+    mkdirSync(join(fixture.controlHome, 'acceptance'));
+    writeFileSync(join(fixture.controlHome, 'acceptance', 'index.json'), reviewerDocument(subjects.index));
+    writeFileSync(join(fixture.controlHome, 'acceptance', 'projection.json'), reviewerDocument(subjects.projection));
+    writeFileSync(join(fixture.root, 'routes.json'), JSON.stringify({schemaVersion: 1, routes: [{...ROUTE, osUser: userInfo().username}]}));
+    const authorizeArgs = ['authorize', '--batch=B1', '--endpoints=ep-1:pool-1', '--index-acceptance=acceptance/index.json',
+        '--projection-acceptance=acceptance/projection.json', `--routes=${join(fixture.root, 'routes.json')}`];
+
+    const uncommitted = dispatchCommand(...authorizeArgs, '--apply');
+    expect(uncommitted.status).not.toBe(0);
+    expect(uncommitted.output).toContain('DISPATCH_AUTHORIZE_ACCEPTANCE_UNCOMMITTED');
+    for (const args of [['add', 'acceptance'], ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'acceptance']]) {
+        expect(spawnSync('git', args, {cwd: fixture.controlHome}).status).toBe(0);
+    }
+
+    const preview = dispatchCommand(...authorizeArgs, '--dry-run');
+    expect(preview.status).withContext(preview.output).toBe(0);
+    expect((JSON.parse(preview.output) as {data: {remainingGates: unknown}}).data.remainingGates).toEqual([]);
+    expect(existsSync(join(laneDir, CAPSULE))).toBeFalse();
+    expect(dispatchCommand(...authorizeArgs, '--apply').status).toBe(0);
+    expect([CAPSULE, ROUTES].map((path) => statSync(join(laneDir, path)).mode & 0o777)).toEqual([0o644, 0o644]);
+    expect(journal()).toEqual([]);
+
+    const tick = await firstTick();
+    expect(tick.dispatch?.status).withContext(JSON.stringify(tick)).toBe('dispatched');
+    expect(journal().map(({phase}) => phase)).toEqual(['prepared', 'attempted', 'verified']);
+    expect(dispatchCommand(...authorizeArgs, '--apply').output).toContain('DISPATCH_AUTHORIZE_ALREADY_DISPATCHED');
+}
+
 /** Ctrl-C reaches the whole foreground process group, so it can also reach a launch in progress. */
 async function survivesCtrlCDuringLaunch(): Promise<void> {
     await authorize();
@@ -175,5 +217,6 @@ describe('installed wt watch dispatches a preauthorized batch', () => {
 
     it('refuses with a named reason and keeps the deferral without a capsule', refusesWithoutCapsule, TIMEOUT);
     it('starts one worker, journals it, and never starts a second', dispatchesOnce, TIMEOUT);
+    it('dispatches what `wt coordinator dispatch` authorized', authorizesThroughTheCommand, TIMEOUT);
     it('never repeats a launch that Ctrl-C interrupted', survivesCtrlCDuringLaunch, TIMEOUT);
 });

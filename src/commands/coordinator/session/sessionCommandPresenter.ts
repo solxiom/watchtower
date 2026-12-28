@@ -1,9 +1,10 @@
 import {output as prettyOutput} from '@nirvana/base/utils/pretty';
 import {buildCommandResult, renderResult} from '../../../foundation/presentation/index.js';
-import {MAX_CONTEXT_VALUE_LENGTH, createWatchtowerError} from '../../../contracts/index.js';
+import {createWatchtowerError} from '../../../contracts/index.js';
 import type {
     SessionCommandFailure, SessionCommandReason, SessionCommandResult
 } from '../../../contracts/sessionCommand.js';
+import {boundedErrorContext} from '../boundedErrorContext.js';
 
 /**
  * The one place a session command's typed result becomes operator output
@@ -37,24 +38,8 @@ export function presentSessionResult(
 
 export function sessionError(command: string, failure: SessionCommandFailure): Error {
     return createWatchtowerError(CODES[failure.reason], {
-        operation: safeContext(command, 'session command'),
-        target: safeContext(failure.target, failure.reason),
-        remediation: safeContext(`${failure.reason}: ${failure.detail}`, failure.reason)
+        operation: boundedErrorContext(command, 'session command'),
+        target: boundedErrorContext(failure.target, failure.reason),
+        remediation: boundedErrorContext(`${failure.reason}: ${failure.detail}`, failure.reason)
     });
 }
-
-/**
- * Correction 01: an owner's `detail` is free text — it may carry a long path,
- * a nested remediation sentence, or a newline from a wrapped `Error.message`.
- * The error contract rejects an empty, over-long, or control-character context
- * value by throwing a raw `TypeError`, which would replace this boundary's
- * typed refusal with an unhandled crash — exactly the failure a packaged
- * `session list` against a malformed lane marker produced. Bounding the value
- * here keeps the refusal typed and its exit code derived from the reason.
- */
-function safeContext(value: string, fallback: string): string {
-    const collapsed = value.replace(/[\u0000-\u001f\u007f]+/gu, ' ').replace(/\s+/gu, ' ').trim();
-    const text = collapsed.length > 0 ? collapsed : fallback;
-    return text.length <= MAX_CONTEXT_VALUE_LENGTH ? text : `${text.slice(0, MAX_CONTEXT_VALUE_LENGTH - 1)}\u2026`;
-}
-

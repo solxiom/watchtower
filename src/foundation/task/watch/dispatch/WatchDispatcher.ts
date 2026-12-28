@@ -13,27 +13,21 @@ import type {EffectOutcome} from '../../../../contracts/effects.js';
 import type {ProposalValidationResult} from '../../../../contracts/proposals.js';
 import type {LaneRuntimeContext, LaneTaskRunResult} from '../../../../contracts/taskRuntime.js';
 import type {JsonObject} from '../../../../contracts/types.js';
-import type {WorkerRoute} from '../../../../contracts/workerRoutes.js';
 import {
     EffectExecutor, nodeEffectFileSystem, type EffectClock, type EffectIdFactory, type EffectTaskRunner
 } from '../../../effect/index.js';
-import {ProposalValidator, validateProposalShape, type ValidationContext} from '../../../proposal/index.js';
+import {validateProposalShape, type ValidationContext} from '../../../proposal/index.js';
 import {canonicalJson} from '../../../schemaComposition/index.js';
 import {verifiedAcceptedTargets} from '../watchJournalReaders.js';
-import {readDispatchAuthorization, readWorkerRoute, type WatchDispatchAuthorization} from './watchDispatchAuthority.js';
+import {
+    readDispatchAuthorization, readWorkerRoute, requireAdmittedEndpoint, type WatchDispatchAuthorization
+} from './watchDispatchAuthority.js';
 import {WatchDispatchRefusal, dispatchReport, type WatchDispatchReport} from './watchDispatchContracts.js';
+import {judgeDispatch, requireValid, type DispatchJudgement} from './watchDispatchJudgement.js';
 import {workerLaunchParameters, type PinnedDispatchRuntime} from './watchDispatchLaunch.js';
 import {findDispatchDrift, type DispatchPack} from './watchDispatchPack.js';
-import {overlayLiveState, readDispatchPhase} from './watchDispatchState.js';
-
-/** Where the lane's pack and checkouts are now; resolved per dispatch. */
-export interface DispatchLaneBindings {
-    readonly tmuxPrefix: string;
-    readonly packRepositoryRoot: string;
-    readonly packPath: string;
-    readonly packRoot: string;
-    readonly checkouts: ReadonlyMap<string, string>;
-}
+import {readDispatchPhase} from './watchDispatchState.js';
+import type {DispatchLaneBindings} from './watchLaneBindings.js';
 
 export interface WatchDispatcherOptions {
     readonly pack: () => Promise<DispatchPack>;
@@ -52,7 +46,6 @@ interface Admitted {
 }
 
 export class WatchDispatcher {
-    private readonly validator = new ProposalValidator();
     private pack: DispatchPack | null = null;
 
     constructor(private readonly options: WatchDispatcherOptions) {}
@@ -86,10 +79,7 @@ export class WatchDispatcher {
                 `The lane's pinned runtime ${context.runtimeVersion} does not accept this worker launch; 0.1.4 is the first that can.`);
         }
         const {state, validation} = this.judge(authorization.proposal, authorization.state, batchId, context, pack);
-        if (!validation.valid) {
-            const [first] = validation.errors;
-            throw new WatchDispatchRefusal(first.code, `${first.subject}: ${first.message}`);
-        }
+        requireValid(validation);
         const drift = await findDispatchDrift({
             pack, batchId, acceptedBatchIds: verifiedAcceptedTargets(laneDir), ...bindings
         });
@@ -99,11 +89,10 @@ export class WatchDispatcher {
 
     private judge(
         proposal: unknown, capsule: ValidationContext, batchId: string, context: LaneRuntimeContext, pack: DispatchPack
-    ): {readonly state: ValidationContext; readonly validation: ProposalValidationResult} {
-        const state = overlayLiveState(capsule, {
+    ): DispatchJudgement {
+        return judgeDispatch(proposal, capsule, {
             laneDir: context.laneDir, laneId: context.laneId, batchId, pack, now: this.options.clock.now()
         });
-        return {state, validation: this.validator.validateProposal(proposal, state)};
     }
 
     private async apply(
@@ -137,13 +126,6 @@ const CHANGED: ProposalValidationResult = Object.freeze({
 function sameProposal(authorization: WatchDispatchAuthorization, next: unknown): boolean {
     return canonicalJson(JSON.parse(JSON.stringify(validateProposalShape(next))))
         === canonicalJson(JSON.parse(JSON.stringify(authorization.proposal)));
-}
-
-function requireAdmittedEndpoint(route: WorkerRoute, state: ValidationContext): void {
-    if (state.routingPolicy.activeEndpointPool.includes(route.endpointId)
-        && state.endpointState.some(({endpointId}) => endpointId === route.endpointId)) return;
-    throw new WatchDispatchRefusal('WATCH_DISPATCH_ENDPOINT_NOT_ADMITTED',
-        `The capsule does not admit endpoint ${route.endpointId} with reserved capacity.`);
 }
 
 /** The journal records that a launch did not apply; the task's own warnings say why. */

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "watchtower://schemas/predecessor-acceptance-document/v1",
+  "title": "Committed reviewer acceptance of one dispatch predecessor",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "verdict", "reviewerRole", "independent", "reviewerSessionId", "subjectKind", "subjectId", "subjectRevision", "subjectDigest", "packSealId", "journalIdentity"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "verdict": {"const": "accept"},
+    "reviewerRole": {"const": "reviewer"},
+    "independent": {"const": true},
+    "reviewerSessionId": {"$ref": "#/$defs/text"},
+    "subjectKind": {"enum": ["index", "projection"]},
+    "subjectId": {"$ref": "#/$defs/text"},
+    "subjectRevision": {"type": "integer", "minimum": 1},
+    "subjectDigest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "packSealId": {"$ref": "#/$defs/text"},
+    "journalIdentity": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/text"}]}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\u0000-\\u001f\\u007f]*$"}
+  }
+}

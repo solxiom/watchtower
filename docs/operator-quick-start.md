@@ -77,6 +77,7 @@ Init refuses unaccepted, unsealed, uncommitted, or critically drifted packs.
 | Resolved paths and config | `wt config show --lane=<slug>` |
 | Validate without repair | `wt doctor --lane=<slug>` |
 | Foreground watcher | `wt watch --lane=<slug>` |
+| Authorize a watcher dispatch | `wt coordinator dispatch authorize …` ([v1.md §11.4](spec/v1.md)) |
 | Preview runtime upgrade | `wt upgrade --lane=<slug>` |
 | Install coordinator skill | `wt skill install cursor` |
 
