@@ -8,7 +8,7 @@ import {parseReadCommandOptions, validateRawReadCommandArguments} from '../../sr
 import {
     StatusProjection, buildCommandResult, renderResult
 } from '../../src/foundation/index.js';
-import {deriveStatusHealth} from '../../src/foundation/status/index.js';
+import {deriveStatusHealth, type StatusBatchEvidenceSource} from '../../src/foundation/status/index.js';
 import {loadV1SchemaBundle} from '../../src/foundation/schemaComposition/schemaBundle.js';
 import {isRfc3339DateTime} from '../../src/foundation/schemaComposition/rfc3339DateTime.js';
 import {StatusEventProjection} from '../../src/foundation/status/index.js';
@@ -98,7 +98,8 @@ describe('StatusCommand read-only integration', function () {
             'RUNTIME_INTEGRITY_UNAVAILABLE', 'PENDING_WORKER_EVENT', 'DURABLE_EVENT_REJECTED',
             'DURABLE_EVENT_CORRUPT', 'WORKER_SESSION_MISSING',
             'WATCHER_STALE', 'WATCHER_HEARTBEAT_INVALID', 'WATCHER_HEARTBEAT_ABSENT', 'WATCHER_MISSING',
-            'TMUX_UNAVAILABLE', 'LANE_BUSY', 'PROOF_RESOURCE_CONFLICTS_UNAVAILABLE', 'WRITABLE_CONFLICT',
+            'TMUX_OBSERVATION_PARTIAL', 'TMUX_UNAVAILABLE', 'DISPATCH_UNRESOLVED', 'EFFECT_JOURNAL_UNAVAILABLE',
+            'PACK_INDEX_UNAVAILABLE', 'LANE_BUSY', 'PROOF_RESOURCE_CONFLICTS_UNAVAILABLE', 'WRITABLE_CONFLICT',
             'CONFLICT_OBSERVATION_INCOMPLETE', 'REPOSITORY_UNAVAILABLE', 'MEMBERSHIP_INDEX_STALE',
             'SOURCE_BASELINE_OPTIONAL_UNAVAILABLE',
             'SOURCE_BASELINE_UNRELATED', 'SOURCE_BASELINE_UNAVAILABLE', 'SOURCE_BASELINE_CRITICAL',
@@ -337,13 +338,13 @@ describe('StatusCommand read-only integration', function () {
 
 type Fixture = ReturnType<typeof createReadCommandFixture>;
 function projection(sessions: readonly string[]): StatusProjection {
-    return new StatusProjection({now: () => NOW, runtime: qualifiedRuntime,
+    return new StatusProjection({now: () => NOW, runtime: qualifiedRuntime, batches: indexedBatches,
         proofConflicts: availableProofConflicts,
         tmuxObserver: () => ({async listSessionNames() { return [...sessions]; }})});
 }
 function failingTmuxProjection(): StatusProjection {
     return new StatusProjection({now: () => NOW, runtime: qualifiedRuntime, proofConflicts: availableProofConflicts,
-        tmuxObserver: () => ({async listSessionNames() {
+        batches: indexedBatches, tmuxObserver: () => ({async listSessionNames() {
         throw new Error('tmux unavailable');
     }})});
 }
@@ -367,6 +368,9 @@ function schemaValid(value: unknown): boolean {
     ajv.addSchema(loaded.bundle.schema);
     return ajv.getSchema(`${loaded.bundle.id}#/$defs/laneStatus`)?.(value) === true;
 }
+const indexedBatches: StatusBatchEvidenceSource = {async read() {
+    return {graph: {batchIndex: [], dependencies: [], repositoryClaims: []}, effects: [], osUsers: new Map(), observer: 'kavan'};
+}};
 const availableProofConflicts = {inspect: () => ({available: true, conflicts: []})};
 function expectCode(action: () => unknown, code: string): void {
     try { action(); fail(`expected ${code}`); } catch (error) { expect((error as WatchtowerError).code).toBe(code); }

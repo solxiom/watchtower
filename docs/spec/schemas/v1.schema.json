@@ -2605,10 +2605,151 @@
       ],
       "type": "object"
     },
-    "statusBatchProgress": {
+    "statusActiveBatch": {
       "additionalProperties": false,
       "properties": {
+        "batchId": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "phase": {
+          "$ref": "#/$defs/statusBatchPhase"
+        },
+        "readyNext": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "session": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sinceEventId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "workerPresent": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "batchId",
+        "title",
+        "phase",
+        "session",
+        "workerPresent",
+        "sinceEventId",
+        "readyNext"
+      ],
+      "type": "object"
+    },
+    "statusBatch": {
+      "additionalProperties": false,
+      "properties": {
+        "batchId": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "phase": {
+          "$ref": "#/$defs/statusBatchPhase"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "accepted"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "batchId",
+        "title",
+        "status",
+        "phase"
+      ],
+      "type": "object"
+    },
+    "statusBatchPhase": {
+      "enum": [
+        "pending",
+        "ready",
+        "dispatched",
+        "handoff",
+        "review",
+        "accepted",
+        "blocked"
+      ]
+    },
+    "statusBatchProgress": {
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "accepted": {
+              "type": "integer"
+            },
+            "derivation": {
+              "const": "pack-index"
+            },
+            "percent": {
+              "type": "integer"
+            },
+            "total": {
+              "type": "integer"
+            }
+          }
+        },
+        {
+          "properties": {
+            "accepted": {
+              "type": "null"
+            },
+            "derivation": {
+              "const": "unavailable"
+            },
+            "percent": {
+              "type": "null"
+            },
+            "total": {
+              "type": "null"
+            }
+          }
+        }
+      ],
+      "properties": {
         "accepted": {
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "derivation": {
+          "enum": [
+            "pack-index",
+            "unavailable"
+          ]
+        },
+        "percent": {
+          "maximum": 100,
           "minimum": 0,
           "type": [
             "integer",
@@ -2625,7 +2766,67 @@
       },
       "required": [
         "accepted",
-        "total"
+        "total",
+        "percent",
+        "derivation"
+      ],
+      "type": "object"
+    },
+    "statusBatchWorker": {
+      "additionalProperties": false,
+      "properties": {
+        "batchId": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "dispatchPhase": {
+          "enum": [
+            "prepared",
+            "attempted",
+            "verified",
+            "failed",
+            "uncertain",
+            null
+          ]
+        },
+        "osUser": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "phase": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/statusBatchPhase"
+            }
+          ]
+        },
+        "present": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "role": {
+          "const": "implementer"
+        },
+        "session": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "batchId",
+        "session",
+        "role",
+        "present",
+        "phase",
+        "dispatchPhase",
+        "osUser"
       ],
       "type": "object"
     },
@@ -3168,8 +3369,30 @@
     "statusProjection": {
       "additionalProperties": false,
       "properties": {
+        "activeBatch": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/statusActiveBatch"
+            }
+          ]
+        },
         "batchProgress": {
           "$ref": "#/$defs/statusBatchProgress"
+        },
+        "batchWorkers": {
+          "items": {
+            "$ref": "#/$defs/statusBatchWorker"
+          },
+          "type": "array"
+        },
+        "batches": {
+          "items": {
+            "$ref": "#/$defs/statusBatch"
+          },
+          "type": "array"
         },
         "conflicts": {
           "items": {
@@ -3249,6 +3472,9 @@
         "coordinator",
         "latestEvent",
         "batchProgress",
+        "activeBatch",
+        "batchWorkers",
+        "batches",
         "relatedLanes",
         "conflicts",
         "runtime",
@@ -3518,7 +3744,11 @@
                 "WRITABLE_CONFLICT",
                 "PROOF_RESOURCE_CONFLICTS_UNAVAILABLE",
                 "LANE_BUSY",
+                "PACK_INDEX_UNAVAILABLE",
+                "EFFECT_JOURNAL_UNAVAILABLE",
+                "DISPATCH_UNRESOLVED",
                 "TMUX_UNAVAILABLE",
+                "TMUX_OBSERVATION_PARTIAL",
                 "WATCHER_MISSING",
                 "WATCHER_HEARTBEAT_ABSENT",
                 "WATCHER_HEARTBEAT_INVALID",
@@ -3558,7 +3788,11 @@
             "WRITABLE_CONFLICT",
             "PROOF_RESOURCE_CONFLICTS_UNAVAILABLE",
             "LANE_BUSY",
+            "PACK_INDEX_UNAVAILABLE",
+            "EFFECT_JOURNAL_UNAVAILABLE",
+            "DISPATCH_UNRESOLVED",
             "TMUX_UNAVAILABLE",
+            "TMUX_OBSERVATION_PARTIAL",
             "WATCHER_MISSING",
             "WATCHER_HEARTBEAT_ABSENT",
             "WATCHER_HEARTBEAT_INVALID",

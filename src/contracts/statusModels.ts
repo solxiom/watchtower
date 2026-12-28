@@ -1,3 +1,4 @@
+import type {EffectPhase} from './effects.js';
 import type {JsonObject} from './types.js';
 
 export type StatusWarningCode =
@@ -20,7 +21,11 @@ export type StatusWarningCode =
     | 'WRITABLE_CONFLICT'
     | 'PROOF_RESOURCE_CONFLICTS_UNAVAILABLE'
     | 'LANE_BUSY'
+    | 'PACK_INDEX_UNAVAILABLE'
+    | 'EFFECT_JOURNAL_UNAVAILABLE'
+    | 'DISPATCH_UNRESOLVED'
     | 'TMUX_UNAVAILABLE'
+    | 'TMUX_OBSERVATION_PARTIAL'
     | 'WATCHER_MISSING'
     | 'WATCHER_HEARTBEAT_ABSENT'
     | 'WATCHER_HEARTBEAT_INVALID'
@@ -199,6 +204,39 @@ export interface StatusRuntimeView extends JsonObject {
 export interface StatusBatchProgress extends JsonObject {
     readonly accepted: number | null;
     readonly total: number | null;
+    readonly percent: number | null;
+    readonly derivation: 'pack-index' | 'unavailable';
+}
+
+export type StatusBatchPhase = 'pending' | 'ready' | 'dispatched' | 'handoff' | 'review' | 'accepted' | 'blocked';
+
+export interface StatusBatchView extends JsonObject {
+    readonly batchId: string;
+    readonly title: string;
+    readonly status: 'pending' | 'accepted';
+    readonly phase: StatusBatchPhase;
+}
+
+export interface StatusActiveBatchView extends JsonObject {
+    readonly batchId: string;
+    readonly title: string | null;
+    readonly phase: StatusBatchPhase;
+    readonly session: string | null;
+    /** `null` when no launch is recorded or this process cannot observe the session. */
+    readonly workerPresent: boolean | null;
+    readonly sinceEventId: string | null;
+    readonly readyNext: readonly string[];
+}
+
+export interface StatusBatchWorker extends JsonObject {
+    readonly batchId: string;
+    readonly session: string;
+    readonly role: 'implementer';
+    /** `null` when tmux is unavailable or the worker runs under another account. */
+    readonly present: boolean | null;
+    readonly phase: StatusBatchPhase | null;
+    readonly dispatchPhase: EffectPhase | null;
+    readonly osUser: string | null;
 }
 
 export interface StatusRelatedLane extends JsonObject {
@@ -227,6 +265,9 @@ export interface LaneStatusV1 extends JsonObject {
     readonly coordinator: StatusCoordinatorView;
     readonly latestEvent: StatusEventView | null;
     readonly batchProgress: StatusBatchProgress;
+    readonly activeBatch: StatusActiveBatchView | null;
+    readonly batchWorkers: readonly StatusBatchWorker[];
+    readonly batches: readonly StatusBatchView[];
     readonly relatedLanes: readonly StatusRelatedLane[];
     readonly conflicts: readonly StatusConflictView[];
     readonly runtime: StatusRuntimeView;

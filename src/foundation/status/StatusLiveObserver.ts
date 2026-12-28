@@ -14,6 +14,8 @@ export interface StatusSessionObservation {
     readonly watcherPresent: boolean;
     readonly workerPresent: Readonly<{implementer: boolean; reviewer: boolean}>;
     readonly expected: RuntimeSessionNames | undefined;
+    /** Every listed session, or `null` when tmux could not be observed. */
+    readonly names: readonly string[] | null;
 }
 
 export interface StatusLiveObserverOptions {
@@ -48,8 +50,8 @@ export class StatusLiveObserver {
         warnings: StatusWarningCode[]): Promise<StatusSessionObservation> {
         if (path === undefined || expected === undefined) return emptySessions(expected);
         try {
-            const observed = observeRuntimeSessions(await this.tmuxObserver(cwd, path).listSessionNames(), expected);
-            return {...observed, expected};
+            const names = await this.tmuxObserver(cwd, path).listSessionNames();
+            return {...observeRuntimeSessions(names, expected), expected, names};
         } catch {
             warnings.push('TMUX_UNAVAILABLE');
             return emptySessions(expected);
@@ -71,5 +73,5 @@ export class StatusLiveObserver {
 }
 
 function emptySessions(expected: RuntimeSessionNames | undefined): StatusSessionObservation {
-    return {watcherPresent: false, workerPresent: {implementer: false, reviewer: false}, expected};
+    return {watcherPresent: false, workerPresent: {implementer: false, reviewer: false}, expected, names: null};
 }

@@ -40,8 +40,27 @@
       "additionalProperties": false}, "blocks": {"type": "array", "items": {"type": "string"}}, "reason": {"type": "string"},
       "operatorSessionId": {"type": ["string", "null"]}, "createdAt": {"type": "string", "format": "date-time"},
       "expiresAt": {"type": "string", "format": "date-time"}}, "additionalProperties": false},
-    "statusBatchProgress": {"type": "object", "required": ["accepted", "total"], "properties": {
-      "accepted": {"type": ["integer", "null"], "minimum": 0}, "total": {"type": ["integer", "null"], "minimum": 0}}, "additionalProperties": false},
+    "statusBatchProgress": {"type": "object", "required": ["accepted", "total", "percent", "derivation"], "properties": {
+      "accepted": {"type": ["integer", "null"], "minimum": 0}, "total": {"type": ["integer", "null"], "minimum": 0},
+      "percent": {"type": ["integer", "null"], "minimum": 0, "maximum": 100}, "derivation": {"enum": ["pack-index", "unavailable"]}},
+      "oneOf": [{"properties": {"derivation": {"const": "pack-index"}, "accepted": {"type": "integer"}, "total": {"type": "integer"},
+        "percent": {"type": "integer"}}}, {"properties": {"derivation": {"const": "unavailable"}, "accepted": {"type": "null"},
+        "total": {"type": "null"}, "percent": {"type": "null"}}}], "additionalProperties": false},
+    "statusBatchPhase": {"enum": ["pending", "ready", "dispatched", "handoff", "review", "accepted", "blocked"]},
+    "statusBatch": {"type": "object", "required": ["batchId", "title", "status", "phase"], "properties": {
+      "batchId": {"type": "string", "minLength": 1}, "title": {"type": "string"}, "status": {"enum": ["pending", "accepted"]},
+      "phase": {"$ref": "#/$defs/statusBatchPhase"}}, "additionalProperties": false},
+    "statusActiveBatch": {"type": "object", "required": ["batchId", "title", "phase", "session", "workerPresent",
+      "sinceEventId", "readyNext"], "properties": {"batchId": {"type": "string", "minLength": 1},
+      "title": {"type": ["string", "null"]}, "phase": {"$ref": "#/$defs/statusBatchPhase"}, "session": {"type": ["string", "null"]},
+      "workerPresent": {"type": ["boolean", "null"]}, "sinceEventId": {"type": ["string", "null"]},
+      "readyNext": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}}}, "additionalProperties": false},
+    "statusBatchWorker": {"type": "object", "required": ["batchId", "session", "role", "present", "phase", "dispatchPhase", "osUser"],
+      "properties": {"batchId": {"type": "string", "minLength": 1}, "session": {"type": "string", "minLength": 1},
+      "role": {"const": "implementer"}, "present": {"type": ["boolean", "null"]},
+      "phase": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/statusBatchPhase"}]},
+      "dispatchPhase": {"enum": ["prepared", "attempted", "verified", "failed", "uncertain", null]},
+      "osUser": {"type": ["string", "null"]}}, "additionalProperties": false},
     "statusRelatedLane": {"type": "object", "required": ["relation", "laneId"], "properties": {
       "relation": {"type": "string", "minLength": 1}, "laneId": {"type": "string", "format": "uuid"}}, "additionalProperties": false},
     "statusConflict": {"oneOf": [

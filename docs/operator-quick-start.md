@@ -73,7 +73,7 @@ Init refuses unaccepted, unsealed, uncommitted, or critically drifted packs.
 | Task | Command |
 |------|---------|
 | List lanes for this repo | `wt list` |
-| Health and conflicts | `wt status --lane=<slug>` |
+| Pack progress, active batch, worker attach command, health | `wt status --lane=<slug>` |
 | Resolved paths and config | `wt config show --lane=<slug>` |
 | Validate without repair | `wt doctor --lane=<slug>` |
 | Foreground watcher | `wt watch --lane=<slug>` |
