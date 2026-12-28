@@ -1,0 +1,97 @@
+/**
+ * Closed vocabulary and line grammar for the advisory lane observer
+ * (`docs/spec/v1.md` §11.4, "Lane observation (non-authoritative)").
+ *
+ * An observation is a remark for an operator. Nothing in Watchtower reads one
+ * back: no cursor, queue, authorization, or journal depends on it. Nothing in
+ * this module performs I/O.
+ */
+
+export const WATCH_OBSERVE_PREFIX = 'WATCH_OBSERVE';
+export const WATCH_OBSERVE_JOURNAL_PATH = 'reports/watch-observe.jsonl';
+
+export const OBSERVE_RULE_CODES = [
+    'ROUTE_MODEL_PLACEHOLDER',
+    'ROUTE_MODEL_MISSING',
+    'ROUTE_DOCUMENT_INVALID',
+    'SESSION_ABSENT',
+    'PANE_UNSUPPORTED_MODEL',
+    'PANE_IDLE_AFTER_DISPATCH',
+    'OBSERVE_CAPTURE_FAILED',
+    // What the observer could not do. None of these describes the worker.
+    'OBSERVE_CONFIG_INVALID',
+    'OBSERVE_IN_FLIGHT_UNKNOWN',
+    'OBSERVE_MODEL_UNAVAILABLE',
+    'OBSERVE_JOURNAL_FAILED',
+    'OBSERVE_FAILED'
+] as const;
+
+export type ObserveRuleCode = typeof OBSERVE_RULE_CODES[number];
+/** Codes a model may add; they appear only on `layer: "model"` records. */
+export type ObserveModelCode = `MODEL_${string}`;
+export type ObserveCode = ObserveRuleCode | ObserveModelCode;
+
+export type ObserveVerdict = 'ok' | 'attention' | 'unknown';
+export type ObserveTrigger = 'attach' | 'post-dispatch' | 'heartbeat';
+
+export interface ObservedRoute {
+    readonly model: string;
+    readonly effort: string | null;
+}
+
+/** What identifies the pane text without carrying it. */
+export interface PaneEvidenceRef {
+    readonly sha256: string;
+    readonly lines: number;
+    /** The last non-empty line, redacted and bounded. */
+    readonly lastLine: string;
+}
+
+/** The judgement of one layer, before it is stamped as a record. */
+export interface ObserveFinding {
+    readonly verdict: ObserveVerdict;
+    readonly codes: readonly ObserveCode[];
+    readonly summary: string;
+    readonly recommendedOperatorSteps: readonly string[];
+}
+
+export interface WatchObservation extends ObserveFinding {
+    readonly schemaVersion: 1;
+    readonly observationId: string;
+    readonly laneId: string;
+    readonly at: string;
+    readonly trigger: ObserveTrigger;
+    readonly batchId: string | null;
+    readonly session: string | null;
+    readonly route: ObservedRoute | null;
+    readonly layer: 'rules' | 'model';
+    readonly evidenceRefs: {readonly pane: PaneEvidenceRef | null};
+}
+
+/** The additive `observe` member of `WATCH_TICK`: the most recent observation when the tick was built. */
+export interface WatchObservePointer {
+    readonly observationId: string;
+    readonly verdict: ObserveVerdict;
+}
+
+/** The facts of a mechanical pass the observer may see. It receives a copy and returns no decision. */
+export interface ObservedPass {
+    /** `null` when the ready set could not be computed. */
+    readonly inFlight: readonly string[] | null;
+    /** The batch this pass launched, if it launched one. */
+    readonly launched: string | null;
+}
+
+/** The port the mechanical cycle notifies. It must return at once and must not throw. */
+export interface WatchPassObserver {
+    afterPass(pass: ObservedPass): WatchObservePointer | null;
+}
+
+export function renderWatchObservation(observation: WatchObservation): string {
+    return `${WATCH_OBSERVE_PREFIX} ${JSON.stringify(observation)}`;
+}
+
+/** Control characters become spaces, so untrusted text stays one inert line. */
+export function boundedLine(value: string, maximum: number): string {
+    return value.replace(/[\p{Cc}\p{Cf}\s]+/gu, ' ').trim().slice(0, maximum);
+}

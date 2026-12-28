@@ -2812,7 +2812,10 @@
           ]
         },
         "role": {
-          "const": "implementer"
+          "enum": [
+            "implementer",
+            "reviewer"
+          ]
         },
         "session": {
           "minLength": 1,

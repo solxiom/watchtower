@@ -7,11 +7,11 @@
  * caller records an uncertain effect instead of a retryable failure.
  */
 import type {LeafInvocationResult} from '../../../src/contracts/leafRuntime.js';
-import {workerSessionArguments, type WorkerLaunchRequest} from './workerLaunchCommand.js';
+import {workerSessionArguments, type AgentSessionLaunchRequest} from './workerLaunchCommand.js';
 
 export interface WorkerLaunchResult {
     readonly schemaVersion: 1;
-    readonly operation: 'dispatch-worker';
+    readonly operation: AgentSessionLaunchRequest['operation'];
     readonly applied: boolean;
     readonly changed: readonly string[];
     readonly unchanged: readonly string[];
@@ -31,7 +31,7 @@ const SETTLE_CHECKS = 5;
 const MAX_WARNING = 300;
 const SESSION_ABSENT = /can't find session|no server running|error connecting to .*\(No such file or directory\)/u;
 
-export async function launchWorker(request: WorkerLaunchRequest, ports: WorkerLaunchPorts): Promise<WorkerLaunchResult> {
+export async function launchWorker(request: AgentSessionLaunchRequest, ports: WorkerLaunchPorts): Promise<WorkerLaunchResult> {
     const started = await ports.tmux(workerSessionArguments(request, ports.currentUser, ports.lane));
     if (started.outcome === 'cancelled') throw new Error('WORKER_LAUNCH_CANCELLED');
     if (started.outcome === 'failed') {
@@ -54,13 +54,13 @@ async function sessionExists(session: string, ports: WorkerLaunchPorts): Promise
     throw new Error('WORKER_LIVENESS_UNKNOWN');
 }
 
-function notApplied(request: WorkerLaunchRequest, warning: string): WorkerLaunchResult {
+function notApplied(request: AgentSessionLaunchRequest, warning: string): WorkerLaunchResult {
     return result(request, false, [warning.replace(/\s+/gu, ' ').trim().slice(0, MAX_WARNING)]);
 }
 
-function result(request: WorkerLaunchRequest, applied: boolean, warnings: readonly string[]): WorkerLaunchResult {
+function result(request: AgentSessionLaunchRequest, applied: boolean, warnings: readonly string[]): WorkerLaunchResult {
     return {
-        schemaVersion: 1, operation: 'dispatch-worker', applied, changed: applied ? [request.batchId] : [],
+        schemaVersion: 1, operation: request.operation, applied, changed: applied ? [request.batchId] : [],
         unchanged: [], warnings, session: request.session
     };
 }

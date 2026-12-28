@@ -10,7 +10,7 @@ import {readTaskRuntimePin} from '../../../src/foundation/task/runtime/taskRunti
 import {validateTmuxCommand, validateTmuxEnvironment, type TmuxEffectCommand} from '../../../src/foundation/runtime/leaf/TmuxAdapter.js';
 import type {LeafInvocationResult} from '../../../src/contracts/leafRuntime.js';
 import type {LaneRuntimeContext} from '../../../src/contracts/taskRuntime.js';
-import {isWorkerLaunchRequest} from './workerLaunchCommand.js';
+import {isAgentSessionLaunchRequest} from './workerLaunchCommand.js';
 import {launchWorker, type WorkerLaunchResult} from './workerLaunchTask.js';
 
 export const TASK_REQUEST_FLAG = '--wt-task-request';
@@ -45,7 +45,7 @@ export function readTmuxTaskRequest(argMap: TmuxTaskArgMap): unknown {
 
 /** A thrown launch error becomes a failed task, which the executor journals as uncertain. */
 export async function runTmuxTask(input: unknown): Promise<TmuxTaskResult | WorkerLaunchResult> {
-    if (isWorkerLaunchRequest(input)) {
+    if (isAgentSessionLaunchRequest(input)) {
         try {
             return await launchWorker(input, {
                 tmux: tmuxLeaf(), lane: runtimeContext(), currentUser: userInfo().username, pause: () => delay(LAUNCH_CHECK_INTERVAL_MS)

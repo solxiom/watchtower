@@ -18,7 +18,7 @@ export class StatusActiveBatch {
         const active = declared !== undefined && inFlight.includes(declared) ? declared
             : newest(inFlight) ?? (declared?.phase === 'accepted' ? undefined : declared);
         if (active === undefined) return null;
-        const worker = workers.find(({batchId}) => batchId === active.batchId);
+        const worker = primaryWorker(active.batchId, active.phase, workers);
         return {
             batchId: active.batchId, title: active.title, phase: active.phase,
             session: worker?.session ?? null, workerPresent: worker?.present ?? null, sinceEventId: active.sinceEventId,
@@ -35,4 +35,14 @@ function newest(rows: readonly StatusRolledBatch[]): StatusRolledBatch | undefin
 
 function startedAt({sinceAt}: StatusRolledBatch): number {
     return sinceAt === null ? Number.NEGATIVE_INFINITY : Date.parse(sinceAt);
+}
+
+function primaryWorker(
+    batchId: string, phase: StatusBatchPhase, workers: readonly StatusBatchWorker[]
+): StatusBatchWorker | undefined {
+    const forBatch = workers.filter((worker) => worker.batchId === batchId);
+    if (phase === 'handoff' || phase === 'review') {
+        return forBatch.find(({role}) => role === 'reviewer') ?? forBatch.find(({role}) => role === 'implementer');
+    }
+    return forBatch.find(({role}) => role === 'implementer');
 }

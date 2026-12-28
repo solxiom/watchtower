@@ -128,6 +128,17 @@ describe('status batch workers', () => {
         expect<unknown>(warnings).toEqual([]);
     });
 
+    it('lists independent reviewer sessions matching prefix-review-batch-account', async () => {
+        const events = [worker('handoff', 'implementer', 'B1', 0, 'impl-1')];
+        const {batchWorkers, activeBatch} = await run({evidence: {effects: launched('B1')}, events,
+            sessions: ['wt-batch-B1', 'wt-review-B1-reviewer']});
+        expect(batchWorkers.map(({role, session}) => [role, session])).toEqual([
+            ['implementer', 'wt-batch-B1'], ['reviewer', 'wt-review-B1-reviewer']
+        ]);
+        expect(activeBatch?.phase).toBe('handoff');
+        expect(activeBatch?.session).toBe('wt-review-B1-reviewer');
+    });
+
     it('keeps an accepted batch only while its session lingers', async () => {
         const effects = [...launched('B1'), effect('record-acceptance', 'B1', 'verified', 3)];
         expect<unknown>((await run({evidence: {effects}})).batchWorkers).toEqual([]);

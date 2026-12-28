@@ -16,13 +16,16 @@ import {lanePinnedDispatchRuntime} from './dispatch/watchDispatchLaunch.js';
 import {loadDispatchPack} from './dispatch/watchDispatchPack.js';
 import {laneBindings, laneRepositories, runtimeContext} from './dispatch/watchLaneBindings.js';
 import {ForegroundWatchMechanicalCycle} from './ForegroundWatchMechanicalCycle.js';
+import {createWatchLaneObserver} from './observe/watchObserveComposition.js';
+import type {WatchMechanics} from './WatchAttachment.js';
 import {WatchMechanicalLoop} from './WatchMechanicalLoop.js';
 import type {WatchPreflightResult} from './WatchPreflight.js';
+import {WatchReviewAutoLauncher} from './review/WatchReviewAutoLauncher.js';
 import {WatchReadySetProjection} from './WatchReadySetProjection.js';
 
 export function createWatchMechanicalLoop(
     preflight: WatchPreflightResult, baseEnvironment: LaneRuntimeBaseEnvironment
-): WatchMechanicalLoop {
+): WatchMechanics {
     const catalog = new RuntimeCatalog();
     const {lane, indexId} = preflight;
     const clock = {now: () => new Date()};
@@ -31,16 +34,24 @@ export function createWatchMechanicalLoop(
         pack: () => loadDispatchPack(lane.laneDir, indexId), bindings: () => laneBindings(preflight),
         runtime: lanePinnedDispatchRuntime, runner, clock, ids: {nextEventId: () => randomUUID()}
     };
-    return new WatchMechanicalLoop(new ForegroundWatchMechanicalCycle({
+    const observer = createWatchLaneObserver(preflight, baseEnvironment);
+    const loop = new WatchMechanicalLoop(new ForegroundWatchMechanicalCycle({
         context: () => runtimeContext(preflight, catalog, baseEnvironment),
         packRevision: pinnedPackSeal(lane.laneDir, indexId),
         runner,
         readySet: new WatchReadySetProjection({laneId: lane.laneId, laneDir: lane.laneDir, indexId}),
         acceptor: new WatchAcceptApplier({...effects, repositories: () => laneRepositories(preflight)}),
         dispatcher: new WatchDispatcher(effects),
+        reviewLauncher: new WatchReviewAutoLauncher({pack: effects.pack, bindings: effects.bindings, runner}),
         clock,
-        ids: {nextTriggerId: () => randomUUID(), nextCycleId: () => randomUUID()}
+        ids: {nextTriggerId: () => randomUUID(), nextCycleId: () => randomUUID()},
+        observer
     }));
+    return {start: (sink) => {
+        const stopObserver = observer.start(sink);
+        const stopLoop = loop.start(sink);
+        return async () => { await Promise.all([stopLoop(), stopObserver()]); };
+    }};
 }
 
 /** The seal of the pinned generation, read once: a generation never changes its seal. */

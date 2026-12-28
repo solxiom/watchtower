@@ -57,7 +57,7 @@
       "readyNext": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}}}, "additionalProperties": false},
     "statusBatchWorker": {"type": "object", "required": ["batchId", "session", "role", "present", "phase", "dispatchPhase", "osUser"],
       "properties": {"batchId": {"type": "string", "minLength": 1}, "session": {"type": "string", "minLength": 1},
-      "role": {"const": "implementer"}, "present": {"type": ["boolean", "null"]},
+      "role": {"enum": ["implementer", "reviewer"]}, "present": {"type": ["boolean", "null"]},
       "phase": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/statusBatchPhase"}]},
       "dispatchPhase": {"enum": ["prepared", "attempted", "verified", "failed", "uncertain", null]},
       "osUser": {"type": ["string", "null"]}}, "additionalProperties": false},

@@ -26,7 +26,7 @@
       "required": ["schemaVersion", "operation", "applied", "changed", "unchanged", "warnings", "session"],
       "properties": {
         "schemaVersion": {"const": 1},
-        "operation": {"const": "dispatch-worker"},
+        "operation": {"enum": ["dispatch-worker", "dispatch-reviewer"]},
         "applied": {"type": "boolean"},
         "changed": {"type": "array", "maxItems": 1, "items": {"type": "string"}},
         "unchanged": {"type": "array", "maxItems": 0},

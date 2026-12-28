@@ -128,6 +128,48 @@ tmux server):
 Do not edit `coordinator/journal/effect-events.jsonl`. All reasons are listed in
 [v1.md §11.4](spec/v1.md).
 
+## When a batch is dispatched but its worker is stuck
+
+`dispatched` in `WATCH_TICK` means that the worker's tmux session was alive a few
+seconds after launch. The worker can still be waiting at an error, a login, or a model
+picker. Turn on the observer to be told. Add this to the lane's `lane.config.env`; a
+running `wt watch` that includes the observer picks it up on its next pass:
+
+```sh
+WATCH_OBSERVE="on"
+# Optional: let a cheap model read panes that the rules cannot judge.
+# This sends the redacted pane tail to the model's provider.
+WATCH_OBSERVE_MODEL="claude-haiku-5-5"
+```
+
+`WATCH_OBSERVE` lines then appear at attach, about 20 to 60 seconds after a dispatch,
+and every second heartbeat while a batch is in flight. The same records are kept in
+`reports/watch-observe.jsonl` in the lane.
+
+| `verdict` | What to do |
+|-----------|------------|
+| `ok` | Nothing. The worker is active or recorded its outcome. This is not acceptance |
+| `attention` | Read `codes` and `summary`, then follow the steps below |
+| `unknown` | Attach and look if it repeats |
+
+For `ROUTE_MODEL_PLACEHOLDER` or `PANE_UNSUPPORTED_MODEL`, for example after a route
+shipped with `"model": "configured-model"`:
+
+1. As the watching account, run `tmux attach -t =<TMUX_PREFIX>-batch-<batchId>`.
+2. If the worker offers it, select a supported model there and let it continue.
+   Otherwise start its CLI again in that checkout with a supported model and the same
+   work brief.
+3. Correct the model in your route file and install it, so later batches start
+   correctly: `wt coordinator dispatch routes --lane=<slug> --routes=<path> --apply`.
+
+Correcting the route does not restart the worker. The launch is journaled as verified,
+so the watcher never launches that batch again and `dispatch authorize` refuses it. The
+same applies to `SESSION_ABSENT`: check the checkout for work the worker left, then
+continue the batch by hand.
+
+The observer changes nothing in the lane. All settings and codes are in
+[v1.md §11.4](spec/v1.md).
+
 ## Mediora gate G0 (operator checklist)
 
 Upstream Watchtower work for **`wt watch`** on M1 lanes is **complete on `main`**

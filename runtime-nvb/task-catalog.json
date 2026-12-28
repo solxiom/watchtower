@@ -236,11 +236,11 @@
     },
     "watchtower://runtime/schemas/tmux-effect-input/v1": {
       "path": "./schemas/tmuxEffectInput.schema.json",
-      "sha256": "sha256:86d987ee6cd2c74a8c7ea6abd0ab33d35439e7ef5867c2d353621c24486298dd"
+      "sha256": "sha256:8343c53a372f17532d32b1fc85fec5fc7b24353debc3415801f35e4b8e9c946a"
     },
     "watchtower://runtime/schemas/tmux-effect-result/v1": {
       "path": "./schemas/tmuxEffectResult.schema.json",
-      "sha256": "sha256:ce8cad64aaeac32e20839f16723e16ae92101ffa51433c73c59de2b59885bc56"
+      "sha256": "sha256:82f62e67d888613f3c6de5c7100e14a2018a102a535fc0d3b08a817165684b5d"
     }
   },
   "tasks": {

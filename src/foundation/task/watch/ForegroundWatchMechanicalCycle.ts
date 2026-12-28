@@ -13,6 +13,9 @@
  * The stages fail independently: a refused poll must not hide the ready set, and
  * none may end the attachment. Dispatch alone needs both of the others, because an
  * unread journal may hold the event that forbids it.
+ *
+ * An optional advisory observer is told what the finished pass saw. It is asked
+ * for nothing: no stage reads its answer, and its failure changes no outcome.
  */
 import type {TriggerCandidate} from '../../../contracts/coordinatorReplay.js';
 import type {LaneRuntimeContext} from '../../../contracts/taskRuntime.js';
@@ -28,6 +31,8 @@ import {
     WATCHER_ACCEPT_DEFERRED, WATCHER_DISPATCH_DEFERRED, watchTickFailure,
     type WatchMechanicalCycle, type WatchReadySummary, type WatchTickFailure, type WatchTickReport, type WatchTickStage
 } from './watchMechanicalContracts.js';
+import type {WatchObservePointer, WatchPassObserver} from './observe/watchObserveContracts.js';
+import type {WatchReviewAutoLauncher} from './review/WatchReviewAutoLauncher.js';
 import {routeWatchEvent} from './watchTriggerRouting.js';
 
 export interface ForegroundWatchMechanicalCycleOptions {
@@ -41,6 +46,8 @@ export interface ForegroundWatchMechanicalCycleOptions {
     readonly dispatcher: {dispatch(batchId: string, context: LaneRuntimeContext): Promise<WatchDispatchReport>};
     readonly clock: QueueClock;
     readonly ids: QueueIdFactory;
+    readonly observer?: WatchPassObserver;
+    readonly reviewLauncher?: WatchReviewAutoLauncher;
 }
 
 export class ForegroundWatchMechanicalCycle implements WatchMechanicalCycle {
@@ -52,6 +59,8 @@ export class ForegroundWatchMechanicalCycle implements WatchMechanicalCycle {
         const at = this.options.clock.now().toISOString();
         const poll = await attempt('poll', failures, async () =>
             this.poller(await this.options.packRevision(), cancellation, accepts).poll());
+        const reviewLaunches = await attempt('review-launch', failures, async () =>
+            await (this.options.reviewLauncher?.run(this.options.context(), !cancellation.aborted) ?? []));
         const ready = await attempt('ready-set', failures, () => this.options.readySet.project());
         const batchId = ready?.classification === 'unique' ? ready.candidateBatchIds[0] : undefined;
         const dispatch = batchId === undefined || cancellation.aborted ? null
@@ -60,8 +69,20 @@ export class ForegroundWatchMechanicalCycle implements WatchMechanicalCycle {
         const held = accepts.some((report) => !settlesAccept(report));
         return Object.freeze({
             at, poll, accepts: Object.freeze(accepts), ready, dispatch, failures: Object.freeze(failures),
-            deferred: Object.freeze([...held ? [WATCHER_ACCEPT_DEFERRED] : [], ...waiting ? [WATCHER_DISPATCH_DEFERRED] : []])
+            deferred: Object.freeze([...held ? [WATCHER_ACCEPT_DEFERRED] : [], ...waiting ? [WATCHER_DISPATCH_DEFERRED] : []]),
+            observe: this.observe(ready, dispatch),
+            reviewLaunches: reviewLaunches ?? undefined
         });
+    }
+
+    private observe(ready: WatchReadySummary | null, dispatch: WatchDispatchReport | null): WatchObservePointer | undefined {
+        try {
+            return this.options.observer?.afterPass({
+                inFlight: ready?.inFlight ?? null, launched: dispatch?.status === 'dispatched' ? dispatch.batchId : null
+            }) ?? undefined;
+        } catch {
+            return undefined;
+        }
     }
 
     /**

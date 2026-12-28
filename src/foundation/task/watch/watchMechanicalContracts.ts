@@ -9,6 +9,8 @@ import type {WatcherPollReport} from '../../../contracts/coordinatorReplay.js';
 import type {ReadySetClassification} from '../../../contracts/scheduling.js';
 import type {WatchAcceptReport} from './accept/watchAcceptContracts.js';
 import type {WatchDispatchReport} from './dispatch/watchDispatchContracts.js';
+import type {WatchObservePointer} from './observe/watchObserveContracts.js';
+import type {WatchReviewLaunchReport} from './review/watchReviewContracts.js';
 
 export const WATCH_TICK_PREFIX = 'WATCH_TICK';
 export const WATCH_TICK_ERROR_PREFIX = 'WATCH_TICK_ERROR';
@@ -37,7 +39,7 @@ export interface WatchReadySummary {
     readonly unevaluated: readonly string[];
 }
 
-export type WatchTickStage = 'poll' | 'ready-set' | 'dispatch';
+export type WatchTickStage = 'poll' | 'review-launch' | 'ready-set' | 'dispatch';
 
 export interface WatchTickFailure {
     readonly stage: WatchTickStage;
@@ -55,6 +57,10 @@ export interface WatchTickReport {
     readonly dispatch: WatchDispatchReport | null;
     readonly deferred: readonly string[];
     readonly failures: readonly WatchTickFailure[];
+    /** The latest advisory observation, absent when there is none. It explains nothing about this pass. */
+    readonly observe?: WatchObservePointer;
+    /** Mechanical reviewer tmux launches attempted after poll on implementer handoff. */
+    readonly reviewLaunches?: readonly WatchReviewLaunchReport[];
 }
 
 /** One bounded mechanical pass. `cancellation` aborts the packaged task on shutdown. */
@@ -68,7 +74,7 @@ export function renderWatchTick(tick: number, report: WatchTickReport): readonly
     if (report.poll === null && report.ready === null && report.accepts.length === 0) return lines;
     return [`${WATCH_TICK_PREFIX} ${JSON.stringify({
         at: report.at, tick, poll: pollFields(report.poll), accepts: report.accepts, readySet: report.ready, dispatch: report.dispatch,
-        deferred: report.deferred
+        deferred: report.deferred, observe: report.observe, reviewLaunches: report.reviewLaunches
     })}`, ...lines];
 }
 

@@ -231,7 +231,7 @@ export interface StatusActiveBatchView extends JsonObject {
 export interface StatusBatchWorker extends JsonObject {
     readonly batchId: string;
     readonly session: string;
-    readonly role: 'implementer';
+    readonly role: 'implementer' | 'reviewer';
     /** `null` when tmux is unavailable or the worker runs under another account. */
     readonly present: boolean | null;
     readonly phase: StatusBatchPhase | null;

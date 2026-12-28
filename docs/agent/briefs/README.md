@@ -21,6 +21,8 @@ Ship **`watchtower` @ `0.1.5`** (CLI + packaged runtime/knowledge manifests). Op
 | [WATCHTOWER-STATUS-OPERATOR-DASHBOARD-01.md](WATCHTOWER-STATUS-OPERATOR-DASHBOARD-01.md) | `WATCHTOWER-STATUS-DASHBOARD-01` | ✅ **done** — merged `main` (`993d686`) |
 | [WATCHTOWER-STATUS-MANAGED-WORKER-SESSIONS-01.md](WATCHTOWER-STATUS-MANAGED-WORKER-SESSIONS-01.md) | *(folded into dashboard)* | Per-batch tmux list — see dashboard brief |
 | [WATCHTOWER-OPERATOR-RUNTIME-STAGING.md](WATCHTOWER-OPERATOR-RUNTIME-STAGING.md) | `WATCHTOWER-OP-RUNTIME-01` | **Problem 1** (done) — stage runtime on init |
+| [WATCHTOWER-WATCH-LANE-OBSERVER-01.md](WATCHTOWER-WATCH-LANE-OBSERVER-01.md) | `WATCHTOWER-WATCH-LANE-OBSERVER-01` | ❌ **ready** — advisory `wt watch` smoke (rules + optional cheap model); non-authoritative |
+| [WATCHTOWER-WATCH-AUTO-REVIEW-DISPATCH-01.md](WATCHTOWER-WATCH-AUTO-REVIEW-DISPATCH-01.md) | `WATCHTOWER-WATCH-AUTO-REVIEW-DISPATCH-01` | ✅ **done** — auto reviewer tmux on implementer handoff (`dispatch-reviewer`) |
 
 **Deferred (not Mediora-gate):** D1–D3 decision-agent dequeue cycles, RM-12 read-model pack, independent **ACCEPT-01** review (optional).
 

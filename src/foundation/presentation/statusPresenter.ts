@@ -54,7 +54,7 @@ function activeBatch(terminal: TerminalView, {activeBatch: active, batches, batc
     } else {
         terminal.row(text(active.title === null ? active.batchId : `${active.batchId}  ${active.title}`), {pad: PAD});
         terminal.property('phase', active.phase, {pad: PAD});
-        const worker = batchWorkers.find(({batchId}) => batchId === active.batchId);
+        const worker = preferredWorker(active, batchWorkers);
         if (worker !== undefined) {
             terminal.property('tmux', text(`${worker.session} (${worker.present === true ? 'alive' : worker.present === false ? 'not running' : presence(worker)})`), {pad: PAD});
             if (worker.present !== false) terminal.property('attach', text(attachCommand(worker)), {pad: PAD});
@@ -71,7 +71,7 @@ function workers(terminal: TerminalView, entries: readonly StatusBatchWorker[]):
         return;
     }
     terminal.table({padding: PAD, rows: entries.map(worker => ({
-        BATCH: text(worker.batchId), SESSION: text(worker.session), PRESENT: presence(worker),
+        BATCH: text(worker.batchId), ROLE: worker.role, SESSION: text(worker.session), PRESENT: presence(worker),
         PHASE: worker.phase ?? '—', LAUNCH: worker.dispatchPhase ?? '—'
     }))});
 }
@@ -101,6 +101,16 @@ function section(terminal: TerminalView, title: string, lines: readonly string[]
 function heading(terminal: TerminalView, title: string): void {
     terminal.breaks();
     terminal.row(title, {color: 'cyan'});
+}
+
+function preferredWorker(
+    active: NonNullable<LaneStatusV1['activeBatch']>, workers: readonly StatusBatchWorker[]
+): StatusBatchWorker | undefined {
+    const forBatch = workers.filter(({batchId}) => batchId === active.batchId);
+    if (active.phase === 'handoff' || active.phase === 'review') {
+        return forBatch.find(({role}) => role === 'reviewer') ?? forBatch.find(({role}) => role === 'implementer');
+    }
+    return forBatch.find(({role}) => role === 'implementer');
 }
 
 function presence({present, osUser}: StatusBatchWorker): string {
