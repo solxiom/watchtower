@@ -1,4 +1,5 @@
 import {PROPOSAL_TYPES} from '../../../src/contracts/index.js';
+import type {ProposalOrigin} from '../../../src/contracts/index.js';
 import {ProposalValidator, computeIdempotencyKey} from '../../../src/foundation/proposal/ProposalValidator.js';
 import {validateProposalShape} from '../../../src/foundation/proposal/proposalSchema.js';
 import {baseContext, contextFor, FIXTURES, fixtureFor, proposalFor, typedProposalFor, PAST, SNAPSHOT_DIGEST} from './support/proposalFixtures.js';
@@ -41,6 +42,16 @@ describe('ProposalValidator — origin/class/effect matrix', function () {
         expect(validator.validateProposal(proposalFor(fixtureFor('escalate')), contextFor(fixtureFor('escalate'), {decisionClass: 'M0'})).errors[0].code).toBe('PROPOSAL_CLASS_INSUFFICIENT');
     });
 
+    it('admits an M0 ready-batch selection from M0-system only', function () {
+        const fixture = fixtureFor('select-ready-batch');
+        const verdict = (origin: ProposalOrigin) =>
+            validator.validateProposal(proposalFor(fixture), contextFor(fixture, {origin, decisionClass: 'M0'}));
+        expect(verdict('M0-system').valid).toBeTrue();
+        expect(verdict('coordinator-D1').errors[0].code).toBe('PROPOSAL_CLASS_INSUFFICIENT');
+        expect(verdict('operator').errors[0].code).toBe('PROPOSAL_CLASS_INSUFFICIENT');
+        expect(verdict('M0-safety').errors[0].code).toBe('PROPOSAL_ORIGIN_MISMATCH');
+    });
+
     it('rejects every type when requesting an effect outside its legal set', function () {
         for (const fixture of FIXTURES) {
             const illegalEffect = fixture.type === 'select-ready-batch' ? 'open-escalation' : 'dispatch-batch';
@@ -59,7 +70,7 @@ describe('ProposalValidator — origin/class/effect matrix', function () {
     });
 
     it('reports the exact permitted-origin and legal-effect sets from the closed matrix', function () {
-        expect(validator.getPermittedOrigins('select-ready-batch')).toEqual(['coordinator-D1', 'operator']);
+        expect(validator.getPermittedOrigins('select-ready-batch')).toEqual(['coordinator-D1', 'operator', 'M0-system']);
         expect(validator.getLegalEffects('select-ready-batch')).toEqual(['dispatch-batch']);
         expect(validator.getLegalEffects('classify-reject')).toEqual([]);
         expect(validator.getPermittedOrigins('propose-specification-resolution')).toEqual(['architect-advisor']);

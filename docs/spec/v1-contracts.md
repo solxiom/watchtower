@@ -296,7 +296,7 @@ snapshot digest, evidence references, and exactly one type-specific body.
 
 | Proposal type | Minimum origin/class | Legal mapped effect |
 |---------------|----------------------|---------------------|
-| `select-ready-batch` | automated D1; operator D1 with confirmation | `dispatch-batch` |
+| `select-ready-batch` | automated D1; operator D1 with confirmation; M0 system for a unique ready batch under a durable capsule | `dispatch-batch` |
 | `classify-reject` | D2 | Journal classification only; no direct worker launch |
 | `open-correction` | D2 | `open-correction` |
 | `select-correction-route` | D2 | `route-correction` |
@@ -310,6 +310,11 @@ snapshot digest, evidence references, and exactly one type-specific body.
 | `place-hold` | operator confirmation, or M0 safety policy | create scoped expiring hold |
 | `release-hold` | operator confirmation, or M0 expiry | close hold |
 | `escalate` | D1–D3 | create/update attention session and policy-required hold |
+
+The M0 system origin (`M0-system`) has an M0 floor for `select-ready-batch`; the
+D1 floor still applies to every other origin. It grants the watcher no authority
+of its own: `coordinator-automation.md` §14.1 requires a durable capsule that
+passes the same validation as any other proposal.
 
 Normal operators may confirm `select-ready-batch`, rerouting within an already
 approved endpoint pool, amendment requests, finite grants, scoped holds, and

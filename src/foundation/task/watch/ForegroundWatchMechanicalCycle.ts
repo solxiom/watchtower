@@ -1,15 +1,17 @@
 /**
  * One bounded, model-free pass of the foreground watcher
- * (`docs/spec/coordinator-automation.md` §14 steps 1–5 and 10).
+ * (`docs/spec/coordinator-automation.md` §14 steps 1–5 and 10, §14.1).
  *
  * It sequences accepted owners and holds no algorithm of its own: the packaged
  * `coordinator.poll-triggers` task scans, `WatcherPoller` ingests into the queue
- * and checkpoints the cursor, and the ready-set projection is reported. Queue
- * and cursor are reopened every pass, so another writer's progress is always
- * seen. It never dequeues, opens a cycle, or runs an effect.
+ * and checkpoints the cursor, the ready-set projection is reported, and a unique
+ * batch is offered to the preauthorized dispatcher. Queue and cursor are reopened
+ * every pass, so another writer's progress is always seen. It never dequeues or
+ * opens a cycle.
  *
- * The two stages fail independently: a refused poll must not hide the ready set,
- * and neither may end the attachment.
+ * The stages fail independently: a refused poll must not hide the ready set, and
+ * none may end the attachment. Dispatch alone needs both of the others, because an
+ * unread journal may hold the event that forbids it.
  */
 import type {LaneRuntimeContext} from '../../../contracts/taskRuntime.js';
 import {
@@ -18,6 +20,7 @@ import {
     type CoordinatorTaskRunner, type QueueClock, type QueueIdFactory
 } from '../../lane/coordinator/queue/index.js';
 import {coordinatorEventReader, effectEventReader} from './watchJournalReaders.js';
+import {dispatchReport, leavesBatchWaiting, type WatchDispatchReport} from './dispatch/watchDispatchContracts.js';
 import {
     WATCHER_DISPATCH_DEFERRED, watchTickFailure,
     type WatchMechanicalCycle, type WatchReadySummary, type WatchTickFailure, type WatchTickReport, type WatchTickStage
@@ -31,6 +34,7 @@ export interface ForegroundWatchMechanicalCycleOptions {
     readonly packRevision: () => Promise<string>;
     readonly runner: CoordinatorTaskRunner;
     readonly readySet: {project(): Promise<WatchReadySummary>};
+    readonly dispatcher: {dispatch(batchId: string, context: LaneRuntimeContext): Promise<WatchDispatchReport>};
     readonly clock: QueueClock;
     readonly ids: QueueIdFactory;
 }
@@ -44,12 +48,25 @@ export class ForegroundWatchMechanicalCycle implements WatchMechanicalCycle {
         const poll = await attempt('poll', failures, async () =>
             this.poller(await this.options.packRevision(), cancellation).poll());
         const ready = await attempt('ready-set', failures, () => this.options.readySet.project());
-        const dispatchable = ready?.classification === 'unique';
+        const batchId = ready?.classification === 'unique' ? ready.candidateBatchIds[0] : undefined;
+        const dispatch = batchId === undefined || cancellation.aborted ? null
+            : await attempt('dispatch', failures, () => this.dispatch(batchId, poll !== null));
+        const waiting = batchId !== undefined && leavesBatchWaiting(dispatch);
         const heldEffect = (poll?.m0UnhandledEventIds.length ?? 0) > 0;
         return Object.freeze({
-            at, poll, ready, failures: Object.freeze(failures),
-            deferred: Object.freeze(dispatchable || heldEffect ? [WATCHER_DISPATCH_DEFERRED] : [])
+            at, poll, ready, dispatch, failures: Object.freeze(failures),
+            deferred: Object.freeze(waiting || heldEffect ? [WATCHER_DISPATCH_DEFERRED] : [])
         });
+    }
+
+    /**
+     * Takes no cancellation: aborting a launch midway leaves its outcome unknown. A terminal's
+     * Ctrl-C still reaches the task's process group, and that launch is journaled uncertain.
+     */
+    private async dispatch(batchId: string, polled: boolean): Promise<WatchDispatchReport> {
+        return polled ? await this.options.dispatcher.dispatch(batchId, this.options.context())
+            : dispatchReport(batchId, 'refused', 'WATCH_DISPATCH_POLL_UNAVAILABLE',
+                'The journals could not be polled, so an event that forbids this dispatch may be unread.');
     }
 
     private poller(packRevision: string, cancellation: AbortSignal): WatcherPoller {

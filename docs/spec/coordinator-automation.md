@@ -165,7 +165,7 @@ pending batch
 ```
 
 If the set has one member, or the accepted pack contains a total priority rule
-that selects one member, dispatch may be preauthorized. If multiple candidates
+that selects one member, dispatch may be preauthorized (§14.1). If multiple candidates
 remain equally valid, selection is a coordinator decision. Watchtower must not
 use filesystem order, batch-name sorting, or implementation accident as policy.
 
@@ -823,6 +823,68 @@ requested → routed → invoked → proposed → validated
 
 No stage is inferred from tmux prose.
 
+### 14.1 Preauthorized M0 dispatch
+
+When a pass finds exactly one ready batch, the watcher may dispatch it without a
+model. It selects nothing and authors no authority. It spends an authorization
+that already exists, and every missing or failed gate refuses with a named reason.
+
+The gates run in this order:
+
+1. The journals were polled in this pass. An unread event may forbid the dispatch.
+2. The effect journal holds no earlier dispatch of the batch that succeeded or
+   whose outcome is unproven. Neither is ever launched again. A launch that
+   provably failed may be retried under a new proposal ID.
+3. `coordinator/authorizations/watch-dispatch.json` is a valid authorization
+   capsule for this lane and batch, with origin `M0-system` and class `M0`. It has
+   the shape of the index-build capsule: `schemaVersion`, `proposal`, and
+   `currentState`, including the independent predecessor acceptance records.
+4. `coordinator/worker-routes.json` has exactly one route for the batch, and the
+   capsule admits that route's endpoint with a capacity pool.
+5. The lane's pinned runtime accepts the launch request. Runtime 0.1.4 is the
+   first that does.
+6. `ProposalValidator` accepts the proposal against the capsule's state overlaid
+   with live lane facts: the clock, the pack seal, completed effects, batch
+   status, holds, blocker holds, and the claims of dispatched batches that are not
+   yet accepted. A queued safety escalation, or any queued trigger for the batch,
+   counts as a hold. Live facts only narrow the capsule.
+7. No accepted pack file has changed, and no path claimed by the batch has changed
+   since the pack's source baseline outside accepted batches' claims.
+
+`EffectExecutor` then takes the lane lock, re-reads the capsule and live state,
+journals the effect, and runs `effect.dispatchBatch` once. The packaged task starts
+one detached tmux session named `<TMUX_PREFIX>-batch-<batchId>` and reports success
+only if the session outlives a short settle window. tmux refuses a duplicate name.
+
+Both files must be regular files owned by the watching account and not writable by
+other users. The watcher never writes either one.
+
+`worker-routes.json` is a closed contract. It holds no command, path, or shell text:
+
+```json
+{
+  "schemaVersion": 1,
+  "routes": [
+    {
+      "batchId": "MSP-01",
+      "endpointId": "codex-worker-medium",
+      "osUser": "worker",
+      "cliAdapterId": "codex-cli",
+      "model": "configured-model",
+      "effort": "medium"
+    }
+  ]
+}
+```
+
+`cliAdapterId` is `codex-cli` or `claude-cli`. `effort` is `minimal`, `low`,
+`medium`, `high`, `xhigh`, or `max`; the CLI decides which its model accepts.
+`osUser` may not be `root`. A route for another account runs through `sudo -n`, so
+the watching account needs passwordless `sudo` to it. The packaged task builds the
+command and adds no permission-bypass flag: a worker follows its account's own
+approval policy and may wait at an approval prompt. A route starts a paid agent
+unattended, so add one only for a batch that may start that way.
+
 ## 15. Operator interaction
 
 The complete v1 contract lives in
@@ -962,6 +1024,8 @@ Budgets reserve:
       publication-status.json
       tracker-summary.md
     operator-sessions/                 # operator-session.md
+    authorizations/                    # durable capsules (§14.1)
+    worker-routes.json                 # operator-owned worker launch profiles (§14.1)
     amendment-requests/                # confirmed handoff evidence
     holds/                              # explicit scoped automation holds
 ```

@@ -15,6 +15,6 @@ export default class TmuxEffectTaskHandler extends TaskHandler {
     async handleAsync(): Promise<void> {
         const result = await runTmuxTask(readTmuxTaskRequest(this.requestArgMap ?? this.argMap));
         this.onResult({structuredOutput: result});
-        this.doneSignal(result.ok ? undefined : new Error('TMUX_TASK_FAILED'));
+        this.doneSignal(!('ok' in result) || result.ok ? undefined : new Error('TMUX_TASK_FAILED'));
     }
 }

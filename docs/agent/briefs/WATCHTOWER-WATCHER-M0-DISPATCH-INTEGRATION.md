@@ -1,6 +1,6 @@
 # Implementation brief — M0 watcher dispatch (`WATCHER_DISPATCH_DEFERRED`)
 
-**Status:** Ready for implementer  
+**Status:** ✅ Done (`WATCHTOWER-WATCHER-DISPATCH-01`, commit `feat(watch): preauthorized M0 dispatch-batch…`, runtime **0.1.4**)  
 **Repository:** `/home/kavan/Projects/watchtower` only  
 **Task ID:** `WATCHTOWER-WATCHER-DISPATCH-01`  
 **Blocks:** Mediora **`wt watch`** actually **launching** a ready implementer/reviewer session (not only logging MSP-01)  

@@ -22,7 +22,7 @@ wt version --json
 ```
 
 Confirm `cliVersion`, `runtimeVersion`, and `knowledgeVersion` are present.
-Use the reported `runtimeVersion` (currently `0.1.3` for the packaged tree) in
+Use the reported `runtimeVersion` (currently `0.1.4` for the packaged tree) in
 the `--runtime=` flag below — it must match `dist/runtime/manifest.json` after
 `nvb dist`.
 
@@ -40,7 +40,7 @@ wt init <lane-slug> \
   --impl-pack=<path-to-pack> \
   --coordinator-routing=<path-to-routing.json> \
   --scope=<path-to-scope.json> \
-  --runtime=0.1.3
+  --runtime=0.1.4
 ```
 
 The `--runtime` value must equal the `runtimeVersion` field from `wt version

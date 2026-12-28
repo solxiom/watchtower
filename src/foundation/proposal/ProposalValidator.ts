@@ -17,7 +17,7 @@ import type {DecisionProposal, EffectType, ProposalOrigin, ProposalReason, Propo
 import {computeIdempotencyKey} from './proposalIdempotency.js';
 import {ProposalShapeError} from './proposalErrors.js';
 import {checkCapability, checkEnvelopeBinding} from './proposalEnvelope.js';
-import {getLegalEffects, getPermittedOrigins, proposalRule} from './proposalMatrix.js';
+import {getLegalEffects, getPermittedOrigins, minimumClassFor} from './proposalMatrix.js';
 import {checkBudget, checkClaimConflict, checkConfirmation, checkPrecondition, extractTargetIds} from './proposalPreconditions.js';
 import {checkSpecResolutionAuthority} from './proposalSpecResolution.js';
 import {checkPredecessorEvidence} from './proposalPredecessor.js';
@@ -51,7 +51,7 @@ export class ProposalValidator {
 
         const originError = checkOrigin(shaped.type, currentState.origin);
         if (originError !== null) return invalid(...originError);
-        const classError = checkClass(shaped.type, currentState.decisionClass);
+        const classError = checkClass(shaped.type, currentState.origin, currentState.decisionClass);
         if (classError !== null) return invalid(...classError);
         const capabilityError = checkCapability(shaped.type, currentState);
         if (capabilityError !== null) return invalid(capabilityError.code, capabilityError.subject, capabilityError.message);
@@ -100,8 +100,8 @@ function checkOrigin(type: ProposalType, origin: ProposalOrigin): readonly [code
     return getPermittedOrigins(type).includes(origin) ? null : ['PROPOSAL_ORIGIN_MISMATCH', 'origin', `origin "${origin}" is not permitted for proposal type "${type}"`];
 }
 
-function checkClass(type: ProposalType, decisionClass: string): readonly [code: 'PROPOSAL_CLASS_INSUFFICIENT', subject: string, message: string] | null {
-    const minimum = proposalRule(type).minimumClass;
+function checkClass(type: ProposalType, origin: ProposalOrigin, decisionClass: string): readonly [code: 'PROPOSAL_CLASS_INSUFFICIENT', subject: string, message: string] | null {
+    const minimum = minimumClassFor(type, origin);
     if (minimum === null) return null;
     return CLASS_ORDER[decisionClass] >= CLASS_ORDER[minimum] ? null : ['PROPOSAL_CLASS_INSUFFICIENT', 'decisionClass', `decision class "${decisionClass}" is below the "${minimum}" floor for proposal type "${type}"`];
 }

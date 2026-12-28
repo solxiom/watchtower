@@ -28,11 +28,11 @@
         "resultSchema": "watchtower://runtime/schemas/tmux-effect-result/v1"
       },
       "doc": {
-        "summary": "Execute one closed tmux operation through the cataloged leaf.",
+        "summary": "Execute one closed tmux operation or worker launch through the cataloged leaf.",
         "usage": "Internal Watchtower coordinator effect task."
       },
       "handle": {
-        "args": [{"schemaVersion": 1, "operation": "tmux-effect"}],
+        "args": [{"schemaVersion": 1, "operation": "tmux-effect", "command": "list-sessions", "argv": [], "environment": {}}],
         "handler": "TmuxEffectTaskHandler",
         "preferType": "async",
         "type": "auto"

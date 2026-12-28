@@ -14,6 +14,8 @@ export type MinimumCapability = 'C2' | 'C3' | 'C5';
 
 export interface ProposalRule {
     readonly minimumClass: RoutingFloor | null;
+    /** Replaces `minimumClass` for one origin whose authority does not come from a decision class. */
+    readonly originMinimumClass?: Readonly<Partial<Record<ProposalOrigin, RoutingFloor>>>;
     readonly permittedOrigins: readonly ProposalOrigin[];
     readonly legalEffects: readonly EffectType[];
     readonly confirmation: ConfirmationRule;
@@ -23,7 +25,7 @@ export interface ProposalRule {
 }
 
 const MATRIX: Readonly<Record<ProposalType, ProposalRule>> = Object.freeze({
-    'select-ready-batch': {minimumClass: 'D1', permittedOrigins: ['coordinator-D1', 'operator'], legalEffects: ['dispatch-batch'], confirmation: 'operator-origin-only', requiresSpecAuthority: false, minimumCapability: null},
+    'select-ready-batch': {minimumClass: 'D1', originMinimumClass: {'M0-system': 'M0'}, permittedOrigins: ['coordinator-D1', 'operator', 'M0-system'], legalEffects: ['dispatch-batch'], confirmation: 'operator-origin-only', requiresSpecAuthority: false, minimumCapability: null},
     'classify-reject': {minimumClass: 'D2', permittedOrigins: ['coordinator-D2'], legalEffects: [], confirmation: 'never', requiresSpecAuthority: false, minimumCapability: null},
     'open-correction': {minimumClass: 'D2', permittedOrigins: ['coordinator-D2'], legalEffects: ['open-correction'], confirmation: 'never', requiresSpecAuthority: false, minimumCapability: null},
     'select-correction-route': {minimumClass: 'D2', permittedOrigins: ['coordinator-D2'], legalEffects: ['route-correction'], confirmation: 'never', requiresSpecAuthority: false, minimumCapability: null},
@@ -41,6 +43,11 @@ const MATRIX: Readonly<Record<ProposalType, ProposalRule>> = Object.freeze({
 
 export function proposalRule(type: ProposalType): ProposalRule {
     return MATRIX[type];
+}
+
+/** The class floor for `type` when `origin` submits it; `null` when none applies. */
+export function minimumClassFor(type: ProposalType, origin: ProposalOrigin): RoutingFloor | null {
+    return MATRIX[type].originMinimumClass?.[origin] ?? MATRIX[type].minimumClass;
 }
 
 export function getPermittedOrigins(type: ProposalType): readonly ProposalOrigin[] {

@@ -1,4 +1,6 @@
 import {Buffer} from 'node:buffer';
+import {userInfo} from 'node:os';
+import {setTimeout as delay} from 'node:timers/promises';
 
 import {grantExecutingTaskLeafCapability} from '../../../src/foundation/runtime/leaf/taskLeafCapability.js';
 import {nodeRuntimeFileSystem} from '../../../src/foundation/task/runtime/runtimeFileSystem.js';
@@ -6,9 +8,13 @@ import {LaneTaskCatalog} from '../../../src/foundation/task/runtime/LaneTaskCata
 import {LaneInstallTaskRuntimePinSource} from '../../../src/foundation/task/runtime/laneTaskRuntimePinSource.js';
 import {readTaskRuntimePin} from '../../../src/foundation/task/runtime/taskRuntimePin.js';
 import {validateTmuxCommand, validateTmuxEnvironment, type TmuxEffectCommand} from '../../../src/foundation/runtime/leaf/TmuxAdapter.js';
+import type {LeafInvocationResult} from '../../../src/contracts/leafRuntime.js';
 import type {LaneRuntimeContext} from '../../../src/contracts/taskRuntime.js';
+import {isWorkerLaunchRequest} from './workerLaunchCommand.js';
+import {launchWorker, type WorkerLaunchResult} from './workerLaunchTask.js';
 
 export const TASK_REQUEST_FLAG = '--wt-task-request';
+const LAUNCH_CHECK_INTERVAL_MS = 1_000;
 
 export interface TmuxTaskArgMap {
     get(key: string): unknown;
@@ -37,19 +43,25 @@ export function readTmuxTaskRequest(argMap: TmuxTaskArgMap): unknown {
     try { return JSON.parse(Buffer.from(value, 'base64url').toString('utf8')); } catch { return undefined; }
 }
 
-export async function runTmuxTask(input: unknown): Promise<TmuxTaskResult> {
+/** A thrown launch error becomes a failed task, which the executor journals as uncertain. */
+export async function runTmuxTask(input: unknown): Promise<TmuxTaskResult | WorkerLaunchResult> {
+    if (isWorkerLaunchRequest(input)) {
+        try {
+            return await launchWorker(input, {
+                tmux: tmuxLeaf(), currentUser: userInfo().username, pause: () => delay(LAUNCH_CHECK_INTERVAL_MS)
+            });
+        } catch (error) {
+            return failure(null, error instanceof Error ? error.message : 'TMUX_TASK_FAILED');
+        }
+    }
     if (!isRequest(input)) return failure(null, 'TMUX_TASK_INPUT_INVALID');
     const command: TmuxEffectCommand = input;
     const reason = validateTmuxCommand(command);
     if (reason !== null) return failure(null, reason);
     try {
-        const context = runtimeContext();
-        const runtimeRoot = required('WT_RUNTIME_ROOT');
-        const pin = readTaskRuntimePin(new LaneInstallTaskRuntimePinSource().readTaskRuntime(context.laneDir), runtimeRoot, nodeRuntimeFileSystem);
-        const catalog = LaneTaskCatalog.open(pin, runtimeRoot, nodeRuntimeFileSystem);
-        const leaf = grantExecutingTaskLeafCapability({catalog, files: nodeRuntimeFileSystem});
+        const tmux = tmuxLeaf();
         const started = Date.now();
-        const result = await leaf.invoke({leafId: 'tmux.command', args: [command.command, ...command.argv], context});
+        const result = await tmux([command.command, ...command.argv]);
         const wallTimeMs = Date.now() - started;
         return result.outcome === 'completed'
             ? {schemaVersion: 1, ok: true, exitCode: 0, stdout: result.stdout, stderr: result.stderr, wallTimeMs}
@@ -58,6 +70,16 @@ export async function runTmuxTask(input: unknown): Promise<TmuxTaskResult> {
     } catch (error) {
         return failure(null, error instanceof Error ? error.message : 'TMUX_TASK_FAILED');
     }
+}
+
+/** Binds the `tmux.command` leaf of the lane's pinned runtime to this executing task. */
+function tmuxLeaf(): (args: readonly string[]) => Promise<LeafInvocationResult> {
+    const context = runtimeContext();
+    const runtimeRoot = required('WT_RUNTIME_ROOT');
+    const pin = readTaskRuntimePin(new LaneInstallTaskRuntimePinSource().readTaskRuntime(context.laneDir), runtimeRoot, nodeRuntimeFileSystem);
+    const catalog = LaneTaskCatalog.open(pin, runtimeRoot, nodeRuntimeFileSystem);
+    const leaf = grantExecutingTaskLeafCapability({catalog, files: nodeRuntimeFileSystem});
+    return (args) => leaf.invoke({leafId: 'tmux.command', args, context});
 }
 
 function isRequest(value: unknown): value is TmuxTaskRequest {

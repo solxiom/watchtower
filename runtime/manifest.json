@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "manifestId": "watchtower-runtime/v1",
-  "runtimeVersion": "0.1.3",
-  "minimumCliVersion": "0.1.3",
+  "runtimeVersion": "0.1.4",
+  "minimumCliVersion": "0.1.4",
   "compatibleLaneSchemaVersions": [
     1
   ],
@@ -10,7 +10,8 @@
     "0.1.0",
     "0.1.1",
     "0.1.2",
-    "0.1.3"
+    "0.1.3",
+    "0.1.4"
   ],
   "assets": [
     {
@@ -55,7 +56,7 @@
     },
     {
       "path": "catalog/capabilities/tmuxEffect.catalog.json",
-      "sha256": "sha256:4342a3dfd600384fc2f1360eb91bc5cd923a2b64e505a84bdfafd5a95cda6dc2",
+      "sha256": "sha256:43423fa84fa9fb665047ab9c774ebdf2d35142a16fdc738f0b0870bff7932c64",
       "mode": "0644"
     },
     {
@@ -225,12 +226,22 @@
     },
     {
       "path": "handlers/tmux/TmuxEffectTaskHandler.ts",
-      "sha256": "sha256:c9c91d64438698162fb5b545247e768cd25f656b4b437ef72165755276bb16a4",
+      "sha256": "sha256:11a8d58bfa8749cf5898bb02de6649464d28ce9e43f310203113db6663e21c19",
       "mode": "0644"
     },
     {
       "path": "handlers/tmux/tmuxEffectTask.ts",
-      "sha256": "sha256:74f372223a755fb106d4deb70af43f4e6fada629bf4ce3edebefdd417b5ec206",
+      "sha256": "sha256:77752a2b4ce7d74c8a1392077e57c322d5faf30cddce3f200e83c7944b021681",
+      "mode": "0644"
+    },
+    {
+      "path": "handlers/tmux/workerLaunchCommand.ts",
+      "sha256": "sha256:415d68edce6702a1cd35899f304e8f7864bb9ee455cb708900a7b82344677f92",
+      "mode": "0644"
+    },
+    {
+      "path": "handlers/tmux/workerLaunchTask.ts",
+      "sha256": "sha256:661ae75da5e40f4df5ab9c2c9b2e071b1c42c736c2e9b3dd1b6d9042b7bc69e2",
       "mode": "0644"
     },
     {
@@ -250,7 +261,7 @@
     },
     {
       "path": "nvb-manifest.json",
-      "sha256": "sha256:ff1da85c2b767650ae27ce6b1b8bcdd62a6426e9613320c40852514c9dda7818",
+      "sha256": "sha256:02c389fc5340b582ec368bf0801aa5c8d2368d932e79d8631589fbd997300517",
       "mode": "0644"
     },
     {
@@ -260,7 +271,7 @@
     },
     {
       "path": "runtime-nvb.json",
-      "sha256": "sha256:aa38725f48ee0cf4e12b94c95fe997f23ee67d6e4f0e8219b922b6ba919ce3ad",
+      "sha256": "sha256:59294df71ce0535b4f9ddada1fc21e5de3cfb022fc79b38e3fe5daf2164a29b6",
       "mode": "0644"
     },
     {
@@ -410,17 +421,17 @@
     },
     {
       "path": "schemas/tmuxEffectInput.schema.json",
-      "sha256": "sha256:1f7b65b0b3bd35ba89ce2afa6659b0b7441d8bd8592a43e568aa26d5d5f58277",
+      "sha256": "sha256:86d987ee6cd2c74a8c7ea6abd0ab33d35439e7ef5867c2d353621c24486298dd",
       "mode": "0644"
     },
     {
       "path": "schemas/tmuxEffectResult.schema.json",
-      "sha256": "sha256:2db9201bac63bc5c4d65301d70a2650116c72202df5cfd58d2f9b79be099e80e",
+      "sha256": "sha256:ce8cad64aaeac32e20839f16723e16ae92101ffa51433c73c59de2b59885bc56",
       "mode": "0644"
     },
     {
       "path": "task-catalog.json",
-      "sha256": "sha256:e1f42d4e16b5ec4f24dc45f5fc85789797a3b7c9e8a808c3b2a5c09fa8d94670",
+      "sha256": "sha256:f6398d6a7e941f7d9c8efa147e3f84acaca1a1eaab441e3ff003f0f85337f806",
       "mode": "0644"
     },
     {

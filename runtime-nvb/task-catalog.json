@@ -98,7 +98,7 @@
     }
   },
   "minimumRuntime": {
-    "cliVersion": "0.1.3",
+    "cliVersion": "0.1.4",
     "nodeVersion": "26.4.0"
   },
   "profiles": {
@@ -230,11 +230,11 @@
     },
     "watchtower://runtime/schemas/tmux-effect-input/v1": {
       "path": "./schemas/tmuxEffectInput.schema.json",
-      "sha256": "sha256:1f7b65b0b3bd35ba89ce2afa6659b0b7441d8bd8592a43e568aa26d5d5f58277"
+      "sha256": "sha256:86d987ee6cd2c74a8c7ea6abd0ab33d35439e7ef5867c2d353621c24486298dd"
     },
     "watchtower://runtime/schemas/tmux-effect-result/v1": {
       "path": "./schemas/tmuxEffectResult.schema.json",
-      "sha256": "sha256:2db9201bac63bc5c4d65301d70a2650116c72202df5cfd58d2f9b79be099e80e"
+      "sha256": "sha256:ce8cad64aaeac32e20839f16723e16ae92101ffa51433c73c59de2b59885bc56"
     }
   },
   "tasks": {

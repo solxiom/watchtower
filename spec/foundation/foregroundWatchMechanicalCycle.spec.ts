@@ -13,6 +13,7 @@ import {readCursorDocument, readQueueDocument} from '../../src/foundation/lane/c
 import {
     ForegroundWatchMechanicalCycle, type ForegroundWatchMechanicalCycleOptions
 } from '../../src/foundation/task/watch/ForegroundWatchMechanicalCycle.js';
+import {dispatchReport, type WatchDispatchStatus} from '../../src/foundation/task/watch/dispatch/watchDispatchContracts.js';
 import {renderWatchTick, type WatchReadySummary} from '../../src/foundation/task/watch/watchMechanicalContracts.js';
 import {verifiedAcceptedTargets} from '../../src/foundation/task/watch/watchJournalReaders.js';
 import {routeWatchEvent} from '../../src/foundation/task/watch/watchTriggerRouting.js';
@@ -25,6 +26,15 @@ import {
 
 const NONE: WatchReadySummary = {classification: 'none', pending: 0, candidateBatchIds: [], unevaluated: []};
 const UNIQUE: WatchReadySummary = {classification: 'unique', pending: 2, candidateBatchIds: ['MSP-01'], unevaluated: []};
+
+class RecordingDispatcher {
+    readonly batches: string[] = [];
+    constructor(private readonly status: WatchDispatchStatus = 'dispatched') {}
+    async dispatch(batchId: string) {
+        this.batches.push(batchId);
+        return dispatchReport(batchId, this.status, null, null);
+    }
+}
 
 function writeJournal(laneDir: string, types: readonly string[]): void {
     const path = join(laneDir, 'coordinator', 'journal', 'coordinator-events.jsonl');
@@ -59,7 +69,7 @@ describe('ForegroundWatchMechanicalCycle', () => {
     function cycle(overrides: Partial<ForegroundWatchMechanicalCycleOptions> = {}): ForegroundWatchMechanicalCycle {
         return new ForegroundWatchMechanicalCycle({
             context: () => ({laneDir, laneId: LANE_ID}) as LaneRuntimeContext, packRevision: async () => PACK_REVISION,
-            runner, readySet: {project: async () => NONE}, clock: fixedClock(), ids: countingIds('watch'), ...overrides
+            runner, readySet: {project: async () => NONE}, dispatcher: new RecordingDispatcher(), clock: fixedClock(), ids: countingIds('watch'), ...overrides
         });
     }
     const cursor = () => readCursorDocument(laneDir, LANE_ID, files);
@@ -184,18 +194,63 @@ describe('ForegroundWatchMechanicalCycle', () => {
 
     it('keeps the ready-set stage alive when the task fails, on one bounded line', async () => {
         writeJournal(laneDir, []);
+        const dispatcher = new RecordingDispatcher();
         const report = await cycle({
-            readySet: {project: async () => UNIQUE},
+            readySet: {project: async () => UNIQUE}, dispatcher,
             runner: {run: async () => { throw Object.assign(new Error(`first\nsecond ${'x'.repeat(500)}`), {reason: 'TASK_RUNTIME_PIN_INVALID'}); }}
         }).run(signal);
 
         expect(report.ready).toEqual(UNIQUE);
         expect(report.deferred).toEqual(['WATCHER_DISPATCH_DEFERRED']);
+        expect(dispatcher.batches).toEqual([]);
+        expect(report.dispatch?.reason).toBe('WATCH_DISPATCH_POLL_UNAVAILABLE');
         const lines = renderWatchTick(3, report);
         expect(lines.length).toBe(2);
         expect(lines[1]).toMatch(/^WATCH_TICK_ERROR \{.*"tick":3,"stage":"poll","reason":"TASK_RUNTIME_PIN_INVALID"/);
         expect(lines[1]).not.toContain('\n');
         expect(report.failures[0].message.length).toBe(200);
+    });
+
+    it('dispatches a unique ready batch and clears the deferral', async () => {
+        writeJournal(laneDir, []);
+        for (const status of ['dispatched', 'already-dispatched'] as const) {
+            const dispatcher = new RecordingDispatcher(status);
+            const report = await cycle({readySet: {project: async () => UNIQUE}, dispatcher}).run(signal);
+            expect(dispatcher.batches).toEqual(['MSP-01']);
+            expect(report.deferred).withContext(status).toEqual([]);
+            expect(renderWatchTick(1, report)[0]).toContain(`"dispatch":{"batchId":"MSP-01","status":"${status}"`);
+        }
+    });
+
+    it('keeps the deferral when a dispatch is refused, uncertain, or fails', async () => {
+        writeJournal(laneDir, []);
+        for (const status of ['refused', 'uncertain'] as const) {
+            const report = await cycle({readySet: {project: async () => UNIQUE}, dispatcher: new RecordingDispatcher(status)}).run(signal);
+            expect(report.deferred).withContext(status).toEqual(['WATCHER_DISPATCH_DEFERRED']);
+        }
+        const dispatcher = {dispatch: async () => { throw new Error('journal unreadable'); }};
+        const report = await cycle({readySet: {project: async () => UNIQUE}, dispatcher}).run(signal);
+        expect([report.dispatch, report.deferred]).toEqual([null, ['WATCHER_DISPATCH_DEFERRED']]);
+        expect(report.failures).toEqual([{stage: 'dispatch', reason: 'ERR_INTERNAL', message: 'journal unreadable'}]);
+    });
+
+    it('never dispatches an empty or ambiguous ready set', async () => {
+        writeJournal(laneDir, []);
+        for (const classification of ['none', 'ambiguous', 'ambiguous-critical', 'priority-resolved'] as const) {
+            const dispatcher = new RecordingDispatcher();
+            const ready: WatchReadySummary = {classification, pending: 2, candidateBatchIds: classification === 'none' ? [] : ['A', 'B'], unevaluated: []};
+            const report = await cycle({readySet: {project: async () => ready}, dispatcher}).run(signal);
+            expect([dispatcher.batches, report.dispatch, report.deferred]).withContext(classification).toEqual([[], null, []]);
+        }
+    });
+
+    it('starts no dispatch once the attachment is stopping', async () => {
+        writeJournal(laneDir, []);
+        const dispatcher = new RecordingDispatcher(), stopping = new AbortController();
+        const readySet = {project: async () => { stopping.abort(); return UNIQUE; }};
+        const report = await cycle({readySet, dispatcher}).run(stopping.signal);
+        expect(dispatcher.batches).toEqual([]);
+        expect(report.deferred).toEqual(['WATCHER_DISPATCH_DEFERRED']);
     });
 
     it('reports a ready-set failure without losing the poll', async () => {

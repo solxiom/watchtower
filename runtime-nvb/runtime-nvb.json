@@ -256,12 +256,15 @@
     },
     "wt:tmux:effect": {
       "doc": {
-        "summary": "Execute one closed tmux operation through the cataloged leaf.",
+        "summary": "Execute one closed tmux operation or worker launch through the cataloged leaf.",
         "usage": "Internal Watchtower coordinator effect task."
       },
       "handle": {
         "args": [
           {
+            "argv": [],
+            "command": "list-sessions",
+            "environment": {},
             "operation": "tmux-effect",
             "schemaVersion": 1
           }

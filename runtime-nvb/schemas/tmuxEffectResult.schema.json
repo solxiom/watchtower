@@ -2,14 +2,37 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "watchtower://runtime/schemas/tmux-effect-result/v1",
   "type": "object",
-  "additionalProperties": false,
-  "required": ["schemaVersion", "ok", "exitCode", "stdout", "stderr", "wallTimeMs"],
-  "properties": {
-    "schemaVersion": {"const": 1},
-    "ok": {"type": "boolean"},
-    "exitCode": {"type": ["integer", "null"]},
-    "stdout": {"type": "string"},
-    "stderr": {"type": "string"},
-    "wallTimeMs": {"type": "integer", "minimum": 0}
+  "oneOf": [
+    {"$ref": "#/definitions/tmuxEffect"},
+    {"$ref": "#/definitions/dispatchWorker"}
+  ],
+  "definitions": {
+    "tmuxEffect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "ok", "exitCode", "stdout", "stderr", "wallTimeMs"],
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "ok": {"type": "boolean"},
+        "exitCode": {"type": ["integer", "null"]},
+        "stdout": {"type": "string"},
+        "stderr": {"type": "string"},
+        "wallTimeMs": {"type": "integer", "minimum": 0}
+      }
+    },
+    "dispatchWorker": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "operation", "applied", "changed", "unchanged", "warnings", "session"],
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "operation": {"const": "dispatch-worker"},
+        "applied": {"type": "boolean"},
+        "changed": {"type": "array", "maxItems": 1, "items": {"type": "string"}},
+        "unchanged": {"type": "array", "maxItems": 0},
+        "warnings": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 300}},
+        "session": {"type": "string"}
+      }
+    }
   }
 }
