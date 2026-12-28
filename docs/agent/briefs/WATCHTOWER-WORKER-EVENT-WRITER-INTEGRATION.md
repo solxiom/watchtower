@@ -1,6 +1,6 @@
 # Implementation brief — durable worker-event writer (`state/worker-events.jsonl`)
 
-**Status:** Ready for implementer  
+**Status:** ✅ Done (`WATCHTOWER-WORKER-EVENT-WRITER-01`, `c8f8181`, runtime **0.1.5**)  
 **Repository:** `/home/kavan/Projects/watchtower` only  
 **Task ID:** `WATCHTOWER-WORKER-EVENT-WRITER-01`  
 **Blocks:** Workers and reviewers **recording** `handoff` / `blocked` / `accept` / `reject` so **`coordinator.poll-triggers`** (0.1.3+) and **`wt watch`** react without hand-edited JSONL  
