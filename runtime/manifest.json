@@ -1,15 +1,16 @@
 {
   "schemaVersion": 1,
   "manifestId": "watchtower-runtime/v1",
-  "runtimeVersion": "0.1.2",
-  "minimumCliVersion": "0.1.2",
+  "runtimeVersion": "0.1.3",
+  "minimumCliVersion": "0.1.3",
   "compatibleLaneSchemaVersions": [
     1
   ],
   "compatibleKnowledgeVersions": [
     "0.1.0",
     "0.1.1",
-    "0.1.2"
+    "0.1.2",
+    "0.1.3"
   ],
   "assets": [
     {
@@ -24,7 +25,7 @@
     },
     {
       "path": "catalog/capabilities/coordinatorWatch.catalog.json",
-      "sha256": "sha256:91fcaa61b0d379a8312fdb3c3305da4be95b5e9b8fcbde1139a33de12f948c76",
+      "sha256": "sha256:152bcde201bf77047a060955e292da5f5aa3017dd95f6744b0c759c1318127f9",
       "mode": "0644"
     },
     {
@@ -60,6 +61,11 @@
     {
       "path": "catalog/schemaComposition.nvb.json",
       "sha256": "sha256:c24ed87c1d7dc38d8af1e99d7ffb0fac700cf19122790449e1991358fdecfc74",
+      "mode": "0644"
+    },
+    {
+      "path": "contracts/events.d.ts",
+      "sha256": "sha256:863e26d7322bdd393867c22df354c4b3d937f2c21154e86ac48a925fd9b30e9e",
       "mode": "0644"
     },
     {
@@ -159,12 +165,17 @@
     },
     {
       "path": "handlers/coordinatorWatch/coordinatorWatchTaskContracts.ts",
-      "sha256": "sha256:88d2229f987f13938bfc4fbfb4c66b7154a0c14f8036fad64e971ff7ea7b1133",
+      "sha256": "sha256:c6190d3f4bd5dc1ec64fa015e39489e240810f1dbe9be10e7538129933e60016",
       "mode": "0644"
     },
     {
       "path": "handlers/coordinatorWatch/pollTriggersScan.ts",
-      "sha256": "sha256:e93870d8ff0ddb52a2a67ea05ba6ed57bccefb5f6ed6d861420ecf8b8e2d67ee",
+      "sha256": "sha256:b71c1ce55a4b5eefc076f3992f89b0d83663613961989858aa12abcb4a6952a7",
+      "mode": "0644"
+    },
+    {
+      "path": "handlers/coordinatorWatch/workerJournalPolicy.ts",
+      "sha256": "sha256:315115776d5b11071dae95c65c38d6b051b75ce19a45ca5d4505c5a5c2d80e2d",
       "mode": "0644"
     },
     {
@@ -239,7 +250,7 @@
     },
     {
       "path": "nvb-manifest.json",
-      "sha256": "sha256:aebe209db881959c64b4ccab8eff3cf08b475099069ca17b57b37067b972c779",
+      "sha256": "sha256:ff1da85c2b767650ae27ce6b1b8bcdd62a6426e9613320c40852514c9dda7818",
       "mode": "0644"
     },
     {
@@ -249,7 +260,7 @@
     },
     {
       "path": "runtime-nvb.json",
-      "sha256": "sha256:2d0744a2f51179fbba53d6bafc2a13fbfa087c0cbf515d65c1d16433a5c90a1b",
+      "sha256": "sha256:aa38725f48ee0cf4e12b94c95fe997f23ee67d6e4f0e8219b922b6ba919ce3ad",
       "mode": "0644"
     },
     {
@@ -279,12 +290,12 @@
     },
     {
       "path": "schemas/coordinatorPollTriggersInput.schema.json",
-      "sha256": "sha256:df35e44fde356c770ac7910d91b25320f08b4fac3a7c0a8b8c02e33fb68cfb51",
+      "sha256": "sha256:6e3925281e93e855548cfd1ba4b9943d9d41abac6d6dfb16a56a76293a0c99f4",
       "mode": "0644"
     },
     {
       "path": "schemas/coordinatorPollTriggersResult.schema.json",
-      "sha256": "sha256:ca931c594e789b55fde549c5ba12b9e4e8741fe91064e135c49f25dd92eccf3a",
+      "sha256": "sha256:06c33b395e8114ab93c97cec4b5ce960055c67525cfca95c5d6c8ddbd3725739",
       "mode": "0644"
     },
     {
@@ -409,7 +420,7 @@
     },
     {
       "path": "task-catalog.json",
-      "sha256": "sha256:916df20fec905c76e0d063f0590c974a962af7693cf3a805661669f6adbdba47",
+      "sha256": "sha256:e1f42d4e16b5ec4f24dc45f5fc85789797a3b7c9e8a808c3b2a5c09fa8d94670",
       "mode": "0644"
     },
     {

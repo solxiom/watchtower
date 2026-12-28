@@ -31,8 +31,8 @@ const context = {
 const INPUTS = {
     'runtime.smoke': {schemaVersion: 1, operation: 'runtime-smoke'},
     'coordinator.poll-triggers': {
-        schemaVersion: 1, operation: 'poll-triggers', laneDir, fromSequence: 0, fromByteOffset: 0,
-        expected: null, limit: 16
+        schemaVersion: 2, operation: 'poll-triggers', laneDir, fromSequence: 0, fromByteOffset: 0,
+        expected: null, worker: {fromSequence: 0, fromByteOffset: 0, expected: null}, limit: 16
     }
 };
 

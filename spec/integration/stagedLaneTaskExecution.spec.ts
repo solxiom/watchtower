@@ -71,6 +71,16 @@ function appendHandoff(): void {
     })}\n`);
 }
 
+/** The worker journal does not exist until its first event, so this append also creates it. */
+function appendWorkerReject(): void {
+    const lane = JSON.parse(readFileSync(join(laneDir, 'lane.json'), 'utf8')) as {laneId: string};
+    appendFileSync(join(laneDir, 'state', 'worker-events.jsonl'), `${JSON.stringify({
+        schemaVersion: 1, eventId: 'worker-0', type: 'reject', sequence: 0, at: '2026-08-08T00:01:00.000Z',
+        laneId: lane.laneId, producer: 'reviewer-1', correlationId: 'worker-correlation-0', causationId: null,
+        policyVersion: 'policy-1', payload: {role: 'reviewer', batch: 'MSP-01', session: 'review-1'}
+    })}\n`);
+}
+
 function runsSmoke(): void {
     const observed = runActions('runtime.smoke');
     expect(observed.runtimeRoot.startsWith(realpathSync(fixture.dataHome))).toBeTrue();
@@ -83,11 +93,16 @@ function runsSmoke(): void {
 
 function pollsTriggers(): void {
     appendHandoff();
+    appendWorkerReject();
     const before = fixture.inventory();
     const run = runActions('coordinator.poll-triggers').runs['coordinator.poll-triggers'];
     expect(run.outcome).withContext(JSON.stringify(run)).toBe('completed');
     expect(run.result?.ok).toBeTrue();
-    expect((run.result?.candidates as {eventId: string}[]).map((candidate) => candidate.eventId)).toEqual(['event-0']);
+    expect((run.result?.candidates as {stream: string; eventId: string; eventType: string; batchId: string | null}[])
+        .map(({stream, eventId, eventType, batchId}) => ({stream, eventId, eventType, batchId}))).toEqual([
+        {stream: 'coordinator', eventId: 'event-0', eventType: 'handoff', batchId: null},
+        {stream: 'worker', eventId: 'worker-0', eventType: 'reject', batchId: 'MSP-01'}
+    ]);
     expect(fixture.inventory()).toBe(before);
 }
 
@@ -103,5 +118,5 @@ describe('lane tasks execute from the staged immutable runtime', () => {
     afterAll(() => { if (installed !== undefined) removeInstalledPrefix(installed); });
 
     it('completes runtime.smoke with no node_modules in the runtime root', runsSmoke, TIMEOUT);
-    it('completes coordinator.poll-triggers over the lane journal without writing', pollsTriggers, TIMEOUT);
+    it('completes coordinator.poll-triggers over both lane journals without writing', pollsTriggers, TIMEOUT);
 });

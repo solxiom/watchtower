@@ -68,7 +68,7 @@
     },
     "wt:coordinator:poll-triggers": {
       "doc": {
-        "summary": "Read one bounded page of durable watcher events from the lane coordinator journal.",
+        "summary": "Read one bounded page of durable watcher events from the lane coordinator and worker journals.",
         "usage": "Internal Watchtower coordinator ingestion task."
       },
       "handle": {
@@ -80,7 +80,12 @@
             "laneDir": "/unset",
             "limit": 128,
             "operation": "poll-triggers",
-            "schemaVersion": 1
+            "schemaVersion": 2,
+            "worker": {
+              "expected": null,
+              "fromByteOffset": 0,
+              "fromSequence": 0
+            }
           }
         ],
         "handler": "CoordinatorWatchTaskHandler",

@@ -1,3 +1,4 @@
+import {WORKER_EVENT_JOURNAL_PATH} from '../../contracts/index.js';
 import type {RepositoryBinding, StatusWarningCode, WatchtowerError, WorkerEventRecord} from '../../contracts/index.js';
 import {buildLaneFilePath} from '../paths/index.js';
 import {parseJsonlStream} from '../parsing/index.js';
@@ -51,7 +52,7 @@ export class StatusLaneInputReader {
     }
 
     readEvents(laneDir: string, warnings: StatusWarningCode[]): StatusEventJournal {
-        const content = this.files.readOptional(laneDir, 'state/worker-events.jsonl', MAX_EVENT_BYTES) ?? '';
+        const content = this.files.readOptional(laneDir, WORKER_EVENT_JOURNAL_PATH, MAX_EVENT_BYTES) ?? '';
         const parsed = parseJsonlStream(content);
         if (parsed.warnings.length > 0) warnings.push('DURABLE_EVENT_CORRUPT');
         return {records: parsed.records, warningCount: parsed.warnings.length};

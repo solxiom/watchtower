@@ -98,7 +98,8 @@ describe('CA-13 watcher poll ingestion', () => {
         const ingest = triggerIngestFromIndex(readerOf([
             durableEvent(0, 'handoff', {batchId: 'CA-13'}), durableEvent(1, 'blocked')
         ]));
-        const page = await ingest.scan({fromSequence: 0, fromByteOffset: 0, limit: 10, expected: null});
+        const page = await ingest.scan({fromSequence: 0, fromByteOffset: 0, limit: 10, expected: null,
+            worker: {fromSequence: 0, fromByteOffset: 0, expected: null}});
 
         expect(page.candidates.map((candidate) => candidate.eventType)).toEqual(['handoff', 'blocked']);
         expect(page.candidates[0].batchId).toBe('CA-13');

@@ -8,15 +8,14 @@
  */
 import {join} from 'node:path';
 import {GitAcceptanceError, type AcceptanceProposal, type OwnershipResult} from '../../contracts/gitAcceptance.js';
-import type {WorkerEventRecord} from '../../contracts/events.js';
+import {WORKER_EVENT_JOURNAL_PATH, type WorkerEventRecord} from '../../contracts/events.js';
 import type {EffectFileSystem} from '../effect/index.js';
 import {isJsonObject} from '../schemaComposition/jsonCanonicalizer.js';
 
-const WORKER_EVENTS_RELATIVE_PATH = join('coordinator', 'journal', 'worker-events.jsonl');
 const MAX_JOURNAL_BYTES = 8 * 1024 * 1024;
 
 export function workerEventJournalPath(laneDir: string): string {
-    return join(laneDir, WORKER_EVENTS_RELATIVE_PATH);
+    return join(laneDir, WORKER_EVENT_JOURNAL_PATH);
 }
 
 /**

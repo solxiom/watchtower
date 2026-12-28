@@ -798,7 +798,7 @@ authorized invalidation process.
 
 The persistent watcher is a zero-token event router. It:
 
-1. tails durable events from a stored cursor;
+1. tails coordinator and worker events, each from its own stored cursor position;
 2. deduplicates by event ID and correlation ID;
 3. derives trigger facts and routing class;
 4. handles M0 observations and preauthorized effects;

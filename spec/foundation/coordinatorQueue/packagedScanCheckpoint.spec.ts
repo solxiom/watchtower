@@ -20,8 +20,8 @@ import {LANE_ID, makeLaneDir, removeLaneDir} from './support/queueFixtures.js';
 
 function baseInput(laneDir: string, overrides: Record<string, unknown> = {}) {
     return {
-        schemaVersion: 1, operation: 'poll-triggers', laneDir, fromSequence: 0, fromByteOffset: 0,
-        expected: null, limit: 128, ...overrides
+        schemaVersion: 2, operation: 'poll-triggers', laneDir, fromSequence: 0, fromByteOffset: 0,
+        expected: null, worker: {fromSequence: 0, fromByteOffset: 0, expected: null}, limit: 128, ...overrides
     };
 }
 

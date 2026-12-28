@@ -18,8 +18,10 @@ import {
     CoordinatorQueueError
 } from '../../../../contracts/coordinatorQueue.js';
 import {
-    type CoordinatorCursorDocument, type CursorAdvanceAuthority, type CursorAdvanceResult
+    type CoordinatorCursorDocument, type CursorAdvanceAuthority, type CursorAdvanceResult,
+    type JournalStream, type JournalStreamPosition
 } from '../../../../contracts/coordinatorReplay.js';
+import {streamPositionOf, withStreamPosition} from './pollCursorFence.js';
 import {cursorPath, readCursorDocument, writeCursorDocument} from './queuePersistence.js';
 import {commitProjection, type ProjectionDecision} from './projectionTransaction.js';
 import type {LaneMutationLock} from './laneMutationLock.js';
@@ -119,9 +121,16 @@ export class CursorManager {
      * `lastProcessedSequence + 1` and step by one, so a caller holding events
      * 5 and 7 cannot check the cursor to 7 and declare the unhandled 6 consumed.
      * A gap is refused with no byte written.
+     *
+     * `stream` names the journal the run came from. Each stream has its own
+     * sequence, so both fences compare against that stream's position alone and
+     * the other stream's position is written back unchanged.
      */
-    checkpointHandled(currentCursor: string | null, handled: readonly CursorTarget[]): CursorAdvanceResult {
-        return this.transact((current) => {
+    checkpointHandled(
+        currentCursor: string | null, handled: readonly CursorTarget[], stream: JournalStream = 'coordinator'
+    ): CursorAdvanceResult {
+        return this.transact((document) => {
+            const current = streamPositionOf(document, stream);
             const previousCursor = current.lastProcessedEventId;
             if (handled.length === 0) {
                 return {next: null, result: refuse('CURSOR_ADVANCE_BLOCKED', previousCursor, cursorPath(this.options.laneDir),
@@ -135,7 +144,7 @@ export class CursorManager {
                 return {next: null, result: refuse('CURSOR_ADVANCE_BLOCKED', previousCursor, target.eventId,
                     `The handled run is not contiguous from the durable cursor: ${gap}.`)};
             }
-            return advanced(current, target, 'non-effect-handling', null, this.options.clock.now().toISOString());
+            return advanced(document, target, 'non-effect-handling', null, this.options.clock.now().toISOString(), stream);
         });
     }
 
@@ -178,7 +187,7 @@ export class CursorManager {
 
 /** The two ordering fences every advance shares, in the order they must fail. */
 function staleness(
-    current: CoordinatorCursorDocument, currentCursor: string | null, target: CursorTarget, laneDir: string
+    current: JournalStreamPosition, currentCursor: string | null, target: CursorTarget, laneDir: string
 ): CursorAdvanceResult | null {
     const previousCursor = current.lastProcessedEventId;
     if (currentCursor !== previousCursor) {
@@ -208,18 +217,20 @@ function contiguityGap(lastProcessedSequence: number, handled: readonly CursorTa
 }
 
 function advanced(
-    current: CoordinatorCursorDocument, target: CursorTarget,
-    authority: CursorAdvanceAuthority, confirmedEffectEventId: string | null, advancedAt: string
+    document: CoordinatorCursorDocument, target: CursorTarget, authority: CursorAdvanceAuthority,
+    confirmedEffectEventId: string | null, advancedAt: string, stream: JournalStream = 'coordinator'
 ): ProjectionDecision<CoordinatorCursorDocument, CursorAdvanceResult> {
+    const current = streamPositionOf(document, stream);
+    const position: JournalStreamPosition = {
+        lastProcessedEventId: target.eventId, lastProcessedSequence: target.sequence,
+        lastByteOffset: target.byteOffset ?? current.lastByteOffset,
+        journalByteLength: target.journalByteLength ?? current.journalByteLength,
+        prefixDigest: target.prefixDigest ?? current.prefixDigest
+    };
+    // The document's one journal identity belongs to the coordinator journal.
+    const journalIdentity = stream === 'worker' ? document.journalIdentity : target.journalIdentity ?? document.journalIdentity;
     return {
-        next: {
-            ...current, lastProcessedEventId: target.eventId, lastProcessedSequence: target.sequence,
-            lastByteOffset: target.byteOffset ?? current.lastByteOffset,
-            journalByteLength: target.journalByteLength ?? current.journalByteLength,
-            prefixDigest: target.prefixDigest ?? current.prefixDigest,
-            journalIdentity: target.journalIdentity ?? current.journalIdentity,
-            lastCursorAdvanceAt: advancedAt
-        },
+        next: {...withStreamPosition(document, stream, position), journalIdentity, lastCursorAdvanceAt: advancedAt},
         result: Object.freeze({
             ok: true as const, previousCursor: current.lastProcessedEventId, newCursor: target.eventId,
             authority, confirmedEffectEventId, advancedAt

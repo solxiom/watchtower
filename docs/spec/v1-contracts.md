@@ -659,7 +659,11 @@ only that incomplete tail.
 4. lexicographic event ID tie-break.
 
 `cursor.json` stores journal identity, last durably handled sequence/event ID,
-byte offset, prefix digest, and projection revision. A cursor advances only
+byte offset, prefix digest, and projection revision. Its top-level position
+belongs to `coordinator-events.jsonl`. The additive `worker` member holds the same
+sequence, event ID, byte offset, observed length, and prefix digest for
+`state/worker-events.jsonl`; when absent, no worker event has been handled. The
+two sequences are independent and are never compared. A cursor advances only
 after the terminal outcome event is fsynced. Replay of an already completed
 idempotency key returns the recorded outcome without repeating its effect.
 

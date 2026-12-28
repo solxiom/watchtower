@@ -82,7 +82,7 @@ function firstContradiction(document: CoordinatorCursorDocument): string | null 
 
 function reportAgainstJournal(document: CoordinatorCursorDocument, observed: number | null) {
     if (document.lastProcessedEventId === null) {
-        return pass(ID, 'The coordinator cursor is at its initial state; no durable event has been consumed yet.');
+        return pass(ID, 'The coordinator cursor is at its initial state; no coordinator event has been consumed yet.');
     }
     if (observed === null) {
         return fail(ID, `The coordinator cursor claims durable progress to event ${document.lastProcessedEventId}, but the coordinator journal it addresses is absent.`,

@@ -11,11 +11,38 @@
  * that consumed the whole page.
  *
  * Split out of `WatcherPoller` so that owner sequences §14 steps 1–5 and 10 and
- * this one answers what a boundary *is*. Both functions are pure.
+ * this one answers what a boundary *is*. Every function is pure.
+ *
+ * A cursor document holds one position per journal stream. These functions are
+ * the only place that maps a stream to its position.
  */
-import type {CoordinatorCursorDocument, TriggerCandidate} from '../../../../contracts/coordinatorReplay.js';
+import type {
+    CoordinatorCursorDocument, JournalStream, JournalStreamPosition, TriggerCandidate
+} from '../../../../contracts/coordinatorReplay.js';
 import type {CursorTarget} from './CursorManager.js';
-import type {ScanCheckpoint} from './queuePorts.js';
+import type {ScanCheckpoint, StreamScanPosition, TriggerScanWindow} from './queuePorts.js';
+
+export function streamPositionOf(cursor: CoordinatorCursorDocument, stream: JournalStream): JournalStreamPosition {
+    return stream === 'worker' ? cursor.worker : cursor;
+}
+
+export function withStreamPosition(
+    cursor: CoordinatorCursorDocument, stream: JournalStream, position: JournalStreamPosition
+): CoordinatorCursorDocument {
+    return stream === 'worker' ? {...cursor, worker: position} : {...cursor, ...position};
+}
+
+/** The bounded window that resumes both streams from where the cursor durably stands. */
+export function scanWindowOf(cursor: CoordinatorCursorDocument, limit: number): TriggerScanWindow {
+    return {...resumeFrom(cursor), worker: resumeFrom(cursor.worker), limit};
+}
+
+function resumeFrom(position: JournalStreamPosition): StreamScanPosition {
+    return {
+        fromSequence: position.lastProcessedSequence + 1, fromByteOffset: position.lastByteOffset,
+        expected: scanFenceOf(position)
+    };
+}
 
 /**
  * The fence a poll presents for the position the cursor durably holds.
@@ -26,7 +53,7 @@ import type {ScanCheckpoint} from './queuePorts.js';
  * events by sequence and never sees journal bytes — also yields `null` rather
  * than a fabricated anchor.
  */
-export function scanFenceOf(cursor: CoordinatorCursorDocument): ScanCheckpoint | null {
+export function scanFenceOf(cursor: JournalStreamPosition): ScanCheckpoint | null {
     if (cursor.lastProcessedEventId === null || cursor.prefixDigest === null) return null;
     return {
         anchorDigest: cursor.prefixDigest, lastEventId: cursor.lastProcessedEventId,

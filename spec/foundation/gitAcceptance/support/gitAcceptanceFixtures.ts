@@ -130,7 +130,7 @@ export function acceptanceProposal(overrides: Partial<AcceptanceProposal> = {}):
 /** Durably appends a real `accept` worker event a reviewer session authored for `batchId`. */
 export function seedAcceptEvent(laneDir: string, overrides: Partial<{laneId: string; batchId: string; session: string; sequence: number}> = {}): void {
     const {laneId = LANE_ID, batchId = 'CA-12', session = REVIEWER_SESSION, sequence = 0} = overrides;
-    nodeEffectFileSystem.ensureDirectory(join(laneDir, 'coordinator', 'journal'));
+    nodeEffectFileSystem.ensureDirectory(join(laneDir, 'state'));
     nodeEffectFileSystem.appendLine(workerEventJournalPath(laneDir), JSON.stringify({
         schemaVersion: 1, eventId: `evt-accept-${sequence}`, type: 'accept', sequence, at: NOW,
         laneId, producer: 'coordinator-worker-event', correlationId: batchId, causationId: null, policyVersion: 'shipping-v1',

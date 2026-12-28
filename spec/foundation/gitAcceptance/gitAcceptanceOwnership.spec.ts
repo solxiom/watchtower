@@ -71,7 +71,7 @@ describe('CA-12 — durable worker-event journal read', function () {
     });
 
     it('reads real durably-appended records and finds the reviewer accept among them', function () {
-        nodeEffectFileSystem.ensureDirectory(join(laneDir, 'coordinator', 'journal'));
+        nodeEffectFileSystem.ensureDirectory(join(laneDir, 'state'));
         nodeEffectFileSystem.appendLine(workerEventJournalPath(laneDir), JSON.stringify(acceptEvent({sequence: 0})));
         nodeEffectFileSystem.appendLine(workerEventJournalPath(laneDir), JSON.stringify({
             ...acceptEvent({sequence: 1}), type: 'handoff', payload: {role: 'implementer', batch: 'CA-11', session: 'impl-1'}

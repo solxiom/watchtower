@@ -25,40 +25,94 @@
  * reader cannot compute one for the whole file, and correction-03's fixed
  * first-4096-byte hash was worse than none — it read byte zero on every poll and
  * still could not see a valid record replacement after byte 4096.
+ *
+ * The coordinator and worker journals are read the same way, each from its own
+ * position and under its own limits, then merged. Merging repeatedly takes the
+ * earlier `at` of the two stream heads, coordinator first on a tie or an
+ * unreadable timestamp, so a stream's own order never changes.
  */
-import {readJournalWindow} from '../../foundation/index/runtime/journalWindowReader.js';
+import {readJournalWindow, type JournalWindow} from '../../foundation/index/runtime/journalWindowReader.js';
 import {
     isContainedLaneDir, journalPathFor, refusedPoll, MAX_POLL_BYTES,
-    type PollCandidate, type PollTriggersInput, type PollTriggersResult
+    type PollCandidate, type PollFailureCode, type PollStream, type PollStreamPosition, type PollStreamWindow,
+    type PollTriggersInput, type PollTriggersResult
 } from './coordinatorWatchTaskContracts.js';
+import {escapesLane, isWorkerLifecycleEvent} from './workerJournalPolicy.js';
+
+interface StreamPage {
+    readonly window: PollStreamWindow;
+    readonly candidates: readonly PollCandidate[];
+}
+
+/** A lane has no worker journal until its first worker event. */
+const UNSTARTED: StreamPage = {
+    window: {partialTail: false, endByteOffset: 0, journalByteLength: 0, readRanges: [], exhausted: true}, candidates: []
+};
 
 export function runPollTriggers(input: PollTriggersInput): PollTriggersResult {
     if (!isContainedLaneDir(input.laneDir)) return refusedPoll('COORDINATOR_POLL_PATH_ESCAPE');
-    let window;
+    const coordinator = scanStream('coordinator', input, input);
+    if (typeof coordinator === 'string') return refusedPoll(coordinator, 'coordinator');
+    const worker = scanStream('worker', input, input.worker);
+    if (typeof worker === 'string') return refusedPoll(worker, 'worker');
+    return {
+        schemaVersion: 2, ok: true, operation: 'poll-triggers', ...coordinator.window, worker: worker.window,
+        candidates: mergeByTime(coordinator.candidates, worker.candidates)
+    };
+}
+
+function scanStream(
+    stream: PollStream, {laneDir, limit}: PollTriggersInput, position: PollStreamPosition
+): StreamPage | PollFailureCode {
+    const path = journalPathFor(laneDir, stream);
+    let window: JournalWindow;
     try {
-        window = readJournalWindow(journalPathFor(input.laneDir), {
-            fromSequence: input.fromSequence, fromByteOffset: input.fromByteOffset,
-            expected: input.expected, limit: input.limit, maxBytes: MAX_POLL_BYTES
+        if (escapesLane(laneDir, path)) return 'COORDINATOR_POLL_PATH_ESCAPE';
+        window = readJournalWindow(path, {
+            fromSequence: position.fromSequence, fromByteOffset: position.fromByteOffset,
+            expected: position.expected, limit, maxBytes: MAX_POLL_BYTES
         });
     } catch (error) {
+        const reason = reasonOf(error);
+        if (stream === 'worker' && reason === 'JOURNAL_NOT_FOUND') {
+            // Absent before the first event is normal; absent after one was consumed is a lost journal.
+            return position.fromSequence === 0 && position.expected === null ? UNSTARTED : 'COORDINATOR_POLL_CURSOR_MISMATCH';
+        }
         // A cursor that no longer matches the journal is reported apart from a
         // missing or corrupt one: the first needs an explicit runtime-index
         // rebuild decision, the second is an integrity incident. The handler
         // never repairs or truncates either.
-        return refusedPoll(reasonOf(error) === 'JOURNAL_CHECKPOINT_MISMATCH'
-            ? 'COORDINATOR_POLL_CURSOR_MISMATCH' : 'COORDINATOR_POLL_JOURNAL_UNREADABLE');
+        return reason === 'JOURNAL_CHECKPOINT_MISMATCH'
+            ? 'COORDINATOR_POLL_CURSOR_MISMATCH' : 'COORDINATOR_POLL_JOURNAL_UNREADABLE';
     }
-    const candidates: PollCandidate[] = window.events.map((event, index) => ({
-        eventId: event.eventId, sequence: event.sequence, eventType: event.type,
-        correlationId: event.correlationId, batchId: stringField(event, 'batchId'), at: event.at,
+    if (stream === 'worker' && !window.events.every(isWorkerLifecycleEvent)) return 'COORDINATOR_POLL_WORKER_EVENT_INVALID';
+    return {window: windowOf(window), candidates: candidatesOf(stream, window)};
+}
+
+function windowOf(window: JournalWindow): PollStreamWindow {
+    return {
+        partialTail: window.partialTail, endByteOffset: window.endByteOffset, journalByteLength: window.byteLength,
+        readRanges: window.readRanges, exhausted: window.exhausted
+    };
+}
+
+function candidatesOf(stream: PollStream, window: JournalWindow): readonly PollCandidate[] {
+    return window.events.map((event, index) => ({
+        stream, eventId: event.eventId, sequence: event.sequence, eventType: event.type, correlationId: event.correlationId,
+        batchId: stream === 'worker' ? stringField(event.payload, 'batch') : stringField(event, 'batchId'), at: event.at,
         byteOffset: window.offsets[index] + window.lengths[index],
         recordDigest: window.recordDigests[index]
     }));
-    return {
-        schemaVersion: 1, ok: true, operation: 'poll-triggers', partialTail: window.partialTail,
-        endByteOffset: window.endByteOffset, journalByteLength: window.byteLength,
-        readRanges: window.readRanges, exhausted: window.exhausted, candidates
-    };
+}
+
+function mergeByTime(coordinator: readonly PollCandidate[], worker: readonly PollCandidate[]): readonly PollCandidate[] {
+    const merged: PollCandidate[] = [];
+    let next = 0;
+    for (const event of coordinator) {
+        while (next < worker.length && Date.parse(worker[next].at) < Date.parse(event.at)) merged.push(worker[next++]);
+        merged.push(event);
+    }
+    return [...merged, ...worker.slice(next)];
 }
 
 function reasonOf(error: unknown): string | null {
@@ -66,7 +120,7 @@ function reasonOf(error: unknown): string | null {
     return typeof reason === 'string' ? reason : null;
 }
 
-function stringField(event: Record<string, unknown>, field: string): string | null {
-    const value = event[field];
+function stringField(record: Readonly<Record<string, unknown>>, field: string): string | null {
+    const value = record[field];
     return typeof value === 'string' && value !== '' ? value : null;
 }

@@ -25,12 +25,12 @@ import {
     CoordinatorQueueError
 } from '../../../../contracts/coordinatorQueue.js';
 import {
-    type TriggerCandidate
+    JOURNAL_STREAMS, type JournalStream, type TriggerCandidate
 } from '../../../../contracts/coordinatorReplay.js';
 import type {
     LaneRuntimeContext, LaneTaskInvocation, LaneTaskRunResult
 } from '../../../../contracts/taskRuntime.js';
-import type {TriggerIngestSource, TriggerScanPage, TriggerScanWindow} from './queuePorts.js';
+import type {StreamScanPosition, TriggerIngestSource, TriggerScanPage, TriggerScanWindow} from './queuePorts.js';
 
 /** The allowlisted action this capsule may invoke. It is the only one. */
 export const POLL_TRIGGERS_ACTION = 'coordinator.poll-triggers';
@@ -48,18 +48,8 @@ export function triggerIngestFromTask(
             const outcome = await runner.run({
                 actionId: POLL_TRIGGERS_ACTION, context,
                 input: {
-                    schemaVersion: 1, operation: 'poll-triggers', laneDir: context.laneDir,
-                    fromSequence: Math.max(window.fromSequence, 0),
-                    fromByteOffset: Math.max(window.fromByteOffset, 0),
-                    // Spread into a plain JSON object: the invocation input is a
-                    // closed JSON contract, not a structural pass-through of a
-                    // foundation type.
-                    expected: window.expected === null ? null : {
-                        anchorDigest: window.expected.anchorDigest,
-                        lastEventId: window.expected.lastEventId,
-                        byteLength: window.expected.byteLength
-                    },
-                    limit: window.limit
+                    schemaVersion: 2, operation: 'poll-triggers', laneDir: context.laneDir,
+                    ...positionInput(window), worker: positionInput(window.worker), limit: window.limit
                 }
             });
             if (outcome.outcome !== 'completed') {
@@ -71,13 +61,29 @@ export function triggerIngestFromTask(
     });
 }
 
+/**
+ * Copied into a plain JSON object: the invocation input is a closed JSON
+ * contract, not a structural pass-through of a foundation type.
+ */
+function positionInput(position: StreamScanPosition) {
+    const {expected} = position;
+    return {
+        fromSequence: Math.max(position.fromSequence, 0),
+        fromByteOffset: Math.max(position.fromByteOffset, 0),
+        expected: expected === null ? null : {
+            anchorDigest: expected.anchorDigest, lastEventId: expected.lastEventId, byteLength: expected.byteLength
+        }
+    };
+}
+
 function parsePollResult(value: unknown): TriggerScanPage {
     const result = requireObject(value, 'poll result');
     if (result.ok !== true) {
         const failure = result.failure;
         const code = isObject(failure) && typeof failure.code === 'string' ? failure.code : 'unreported';
+        const stream = isObject(failure) && typeof failure.stream === 'string' ? ` in the ${failure.stream} journal` : '';
         throw new CoordinatorQueueError('WATCHER_INGEST_FAILED', POLL_TRIGGERS_ACTION,
-            `The packaged trigger-ingestion task refused the scan (${code}).`);
+            `The packaged trigger-ingestion task refused the scan (${code}${stream}).`);
     }
     if (!Array.isArray(result.candidates)) {
         throw new CoordinatorQueueError('WATCHER_INGEST_FAILED', POLL_TRIGGERS_ACTION,
@@ -85,13 +91,15 @@ function parsePollResult(value: unknown): TriggerScanPage {
     }
     return Object.freeze({
         candidates: Object.freeze(result.candidates.map(parseCandidate)),
-        byteLength: requireCount(result.journalByteLength, 'journalByteLength')
+        byteLength: requireCount(result.journalByteLength, 'journalByteLength'),
+        workerByteLength: requireCount(requireObject(result.worker, 'worker window').journalByteLength, 'worker.journalByteLength')
     });
 }
 
 function parseCandidate(value: unknown): TriggerCandidate {
     const candidate = requireObject(value, 'poll candidate');
     return Object.freeze({
+        stream: requireStream(candidate.stream),
         eventId: requireString(candidate.eventId, 'eventId'),
         sequence: requireCount(candidate.sequence, 'sequence'),
         eventType: requireString(candidate.eventType, 'eventType'),
@@ -116,6 +124,15 @@ function requireObject(value: unknown, subject: string): Record<string, unknown>
         throw new CoordinatorQueueError('WATCHER_INGEST_FAILED', POLL_TRIGGERS_ACTION, `The ${subject} is not a JSON object.`);
     }
     return value;
+}
+
+function requireStream(value: unknown): JournalStream {
+    const stream = JOURNAL_STREAMS.find((known) => known === value);
+    if (stream === undefined) {
+        throw new CoordinatorQueueError('WATCHER_INGEST_FAILED', POLL_TRIGGERS_ACTION,
+            'Poll result field stream is not a known journal stream.');
+    }
+    return stream;
 }
 
 function requireString(value: unknown, field: string): string {

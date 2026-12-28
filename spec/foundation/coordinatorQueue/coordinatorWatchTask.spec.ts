@@ -27,11 +27,12 @@ const CATALOG = JSON.parse(readFileSync(join(process.cwd(), 'runtime-nvb', 'task
 };
 
 const TASK_ID = 'wt:coordinator:poll-triggers';
+const UNSTARTED = {fromSequence: 0, fromByteOffset: 0, expected: null};
 
 function baseInput(laneDir: string, overrides: Record<string, unknown> = {}) {
     return {
-        schemaVersion: 1, operation: 'poll-triggers', laneDir, fromSequence: 0, fromByteOffset: 0,
-        expected: null, limit: 128, ...overrides
+        schemaVersion: 2, operation: 'poll-triggers', laneDir, fromSequence: 0, fromByteOffset: 0,
+        expected: null, worker: {fromSequence: 0, fromByteOffset: 0, expected: null}, limit: 128, ...overrides
     };
 }
 
@@ -210,8 +211,9 @@ describe('CA-13 packaged poll-triggers scan', () => {
     });
 
     it('derives the journal path from the lane directory and never accepts one', () => {
-        expect(journalPathFor('/lanes/demo')).toBe('/lanes/demo/coordinator/journal/coordinator-events.jsonl');
-        expect(journalPathFor('/lanes/demo/')).toBe('/lanes/demo/coordinator/journal/coordinator-events.jsonl');
+        expect(journalPathFor('/lanes/demo', 'coordinator')).toBe('/lanes/demo/coordinator/journal/coordinator-events.jsonl');
+        expect(journalPathFor('/lanes/demo/', 'coordinator')).toBe('/lanes/demo/coordinator/journal/coordinator-events.jsonl');
+        expect(journalPathFor('/lanes/demo/', 'worker')).toBe('/lanes/demo/state/worker-events.jsonl');
         expect(isContainedLaneDir('/lanes/demo')).toBeTrue();
         expect(isContainedLaneDir('/lanes/../demo')).toBeFalse();
     });
@@ -224,14 +226,14 @@ describe('CA-13 packaged poll-triggers input grammar', () => {
 
     it('rejects extra, missing, and out-of-range members', () => {
         expect(isPollTriggersInput({...baseInput('/lanes/demo'), extra: 1})).toBeFalse();
-        expect(isPollTriggersInput({schemaVersion: 1, operation: 'poll-triggers', laneDir: '/x', limit: 1})).toBeFalse();
+        expect(isPollTriggersInput({schemaVersion: 2, operation: 'poll-triggers', laneDir: '/x', limit: 1})).toBeFalse();
         expect(isPollTriggersInput(baseInput('/lanes/demo', {fromByteOffset: -1}))).toBeFalse();
         expect(isPollTriggersInput(baseInput('/lanes/demo', {fromByteOffset: 1.5}))).toBeFalse();
         expect(isPollTriggersInput(baseInput('/lanes/demo', {limit: MAX_POLL_LIMIT + 1}))).toBeFalse();
         expect(isPollTriggersInput(baseInput('/lanes/demo', {limit: 0}))).toBeFalse();
         expect(isPollTriggersInput(baseInput('/lanes/demo', {fromSequence: -1}))).toBeFalse();
         expect(isPollTriggersInput(baseInput('/lanes/demo', {operation: 'apply-effect'}))).toBeFalse();
-        expect(isPollTriggersInput(baseInput('/lanes/demo', {schemaVersion: 2}))).toBeFalse();
+        expect(isPollTriggersInput(baseInput('/lanes/demo', {schemaVersion: 1}))).toBeFalse();
         expect(isPollTriggersInput([])).toBeFalse();
         expect(isPollTriggersInput(null)).toBeFalse();
     });
@@ -240,19 +242,19 @@ describe('CA-13 packaged poll-triggers input grammar', () => {
 describe('CA-13 LaneTaskRunner composition root (F4)', () => {
     it('invokes the allowlisted read-only action with no invocation envelope', async () => {
         const runner = runnerOf({
-            schemaVersion: 1, ok: true, operation: 'poll-triggers', partialTail: false,
-            journalByteLength: 4096,
-            candidates: [{eventId: 'event-0', sequence: 0, eventType: 'handoff', correlationId: 'c0', batchId: null, at: 'now', byteOffset: 120, recordDigest: 'sha256-anchor:abc'}]
+            schemaVersion: 2, ok: true, operation: 'poll-triggers', partialTail: false,
+            journalByteLength: 4096, worker: {journalByteLength: 512},
+            candidates: [{stream: 'coordinator', eventId: 'event-0', sequence: 0, eventType: 'handoff', correlationId: 'c0', batchId: null, at: 'now', byteOffset: 120, recordDigest: 'sha256-anchor:abc'}]
         });
 
-        const page = await triggerIngestFromTask(runner, CONTEXT).scan({fromSequence: 0, fromByteOffset: 0, limit: 64, expected: null});
+        const page = await triggerIngestFromTask(runner, CONTEXT).scan({fromSequence: 0, fromByteOffset: 0, limit: 64, expected: null, worker: UNSTARTED});
 
         expect(runner.seen.length).toBe(1);
         expect(runner.seen[0].actionId).toBe(POLL_TRIGGERS_ACTION);
         expect(runner.seen[0].invocationEnvelope).toBeUndefined();
         expect(runner.seen[0].input as unknown as Record<string, unknown>).toEqual({
-            schemaVersion: 1, operation: 'poll-triggers', laneDir: '/lanes/demo', fromSequence: 0,
-            fromByteOffset: 0, expected: null, limit: 64
+            schemaVersion: 2, operation: 'poll-triggers', laneDir: '/lanes/demo', fromSequence: 0,
+            fromByteOffset: 0, expected: null, worker: UNSTARTED, limit: 64
         } as Record<string, unknown>);
         expect(page.candidates.length).toBe(1);
         expect(page.candidates[0].byteOffset).toBe(120);
@@ -261,26 +263,27 @@ describe('CA-13 LaneTaskRunner composition root (F4)', () => {
         expect(page.candidates[0].prefixDigest).toBe('sha256-anchor:abc');
         expect(page.candidates[0].journalIdentity).toBeUndefined();
         expect(page.byteLength).toBe(4096);
+        expect(page.workerByteLength).toBe(512);
     });
 
     it('fails closed when the task does not complete', async () => {
         const runner = runnerOf(null, 'failed');
-        await expectAsync(triggerIngestFromTask(runner, CONTEXT).scan({fromSequence: 0, fromByteOffset: 0, limit: 64, expected: null}))
+        await expectAsync(triggerIngestFromTask(runner, CONTEXT).scan({fromSequence: 0, fromByteOffset: 0, limit: 64, expected: null, worker: UNSTARTED}))
             .toBeRejectedWithError(/did not complete/);
     });
 
     it('fails closed on a refused scan and names the packaged failure code', async () => {
-        const runner = runnerOf({schemaVersion: 1, ok: false, failure: {code: 'COORDINATOR_POLL_PATH_ESCAPE'}});
-        await expectAsync(triggerIngestFromTask(runner, CONTEXT).scan({fromSequence: 0, fromByteOffset: 0, limit: 64, expected: null}))
-            .toBeRejectedWithError(/COORDINATOR_POLL_PATH_ESCAPE/);
+        const runner = runnerOf({schemaVersion: 2, ok: false, failure: {code: 'COORDINATOR_POLL_PATH_ESCAPE', stream: 'worker'}});
+        await expectAsync(triggerIngestFromTask(runner, CONTEXT).scan({fromSequence: 0, fromByteOffset: 0, limit: 64, expected: null, worker: UNSTARTED}))
+            .toBeRejectedWithError(/COORDINATOR_POLL_PATH_ESCAPE in the worker journal/);
     });
 
     it('validates the returned candidates instead of trusting the packaged result', async () => {
         const runner = runnerOf({
-            schemaVersion: 1, ok: true, operation: 'poll-triggers', partialTail: false,
-            journalByteLength: 4096, candidates: [{eventId: '', sequence: 0}]
+            schemaVersion: 2, ok: true, operation: 'poll-triggers', partialTail: false,
+            journalByteLength: 4096, worker: {journalByteLength: 512}, candidates: [{stream: 'worker', eventId: '', sequence: 0}]
         });
-        await expectAsync(triggerIngestFromTask(runner, CONTEXT).scan({fromSequence: 0, fromByteOffset: 0, limit: 64, expected: null}))
+        await expectAsync(triggerIngestFromTask(runner, CONTEXT).scan({fromSequence: 0, fromByteOffset: 0, limit: 64, expected: null, worker: UNSTARTED}))
             .toBeRejectedWithError(/eventId/);
     });
 
@@ -292,7 +295,7 @@ describe('CA-13 LaneTaskRunner composition root (F4)', () => {
             // exactly what the packaged handler produces for this journal.
             const runner = runnerOf(runPollTriggers(baseInput(laneDir) as never));
             const page = await triggerIngestFromTask(runner, {...CONTEXT, laneDir} as LaneRuntimeContext)
-                .scan({fromSequence: 0, fromByteOffset: 0, limit: 128, expected: null});
+                .scan({fromSequence: 0, fromByteOffset: 0, limit: 128, expected: null, worker: UNSTARTED});
 
             expect(page.candidates.map((candidate) => candidate.eventId)).toEqual(['event-0', 'event-1']);
             expect(page.candidates[1].byteOffset).toBeGreaterThan(0);

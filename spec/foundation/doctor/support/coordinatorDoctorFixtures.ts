@@ -66,6 +66,7 @@ export function cursorDocument(overrides: Partial<CoordinatorCursorDocument> = {
     return {
         schemaVersion: 1, laneId: LANE_ID, journalIdentity: 'journal-1', lastProcessedEventId: 'event-1',
         lastProcessedSequence: 4, lastByteOffset: 16, journalByteLength: 16, prefixDigest: 'sha256:abc',
+        worker: {lastProcessedEventId: null, lastProcessedSequence: -1, lastByteOffset: 0, journalByteLength: 0, prefixDigest: null},
         projectionRevision: 2, lastCursorAdvanceAt: '2026-08-11T10:06:00.000Z', ...overrides
     };
 }

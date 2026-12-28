@@ -2,6 +2,12 @@ import type {WorkerEventPayloadV1, WorkerEventRole, WorkerEventType} from './typ
 
 export type {WorkerEventRole, WorkerEventType};
 
+/**
+ * The one lane-relative path of the authoritative worker lifecycle journal
+ * (`docs/spec/v1.md` §13). Every reader derives its path from this value.
+ */
+export const WORKER_EVENT_JOURNAL_PATH = 'state/worker-events.jsonl';
+
 /** A structurally valid worker event, including future event types. */
 export interface WorkerEventRecord {
     schemaVersion: 1;

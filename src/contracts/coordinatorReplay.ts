@@ -19,13 +19,15 @@ import type {RoutingDecisionClass} from './routing.js';
 import type {CoordinatorQueueReason, TriggerClass} from './coordinatorQueue.js';
 
 /**
- * `coordinator/cursor.json` — "journal identity, last durably handled
- * sequence/event ID, byte offset, prefix digest, and projection revision" (§9).
+ * The two journals the watcher consumes: `coordinator/journal/coordinator-events.jsonl`
+ * and `state/worker-events.jsonl`. Their sequences are independent, so a
+ * sequence or byte offset means nothing without its stream.
  */
-export interface CoordinatorCursorDocument {
-    readonly schemaVersion: 1;
-    readonly laneId: string;
-    readonly journalIdentity: string | null;
+export const JOURNAL_STREAMS = ['coordinator', 'worker'] as const;
+export type JournalStream = typeof JOURNAL_STREAMS[number];
+
+/** How far one journal stream has been durably handled. */
+export interface JournalStreamPosition {
     readonly lastProcessedEventId: string | null;
     readonly lastProcessedSequence: number;
     readonly lastByteOffset: number;
@@ -37,6 +39,21 @@ export interface CoordinatorCursorDocument {
     readonly journalByteLength: number;
     /** Anchor digest of the record ending at `lastByteOffset`. */
     readonly prefixDigest: string | null;
+}
+
+/**
+ * `coordinator/cursor.json` — "journal identity, last durably handled
+ * sequence/event ID, byte offset, prefix digest, and projection revision" (§9).
+ */
+export interface CoordinatorCursorDocument extends JournalStreamPosition {
+    readonly schemaVersion: 1;
+    readonly laneId: string;
+    readonly journalIdentity: string | null;
+    /**
+     * The worker stream; the inherited top-level position is the coordinator
+     * stream. A document written before this member existed reads as unstarted here.
+     */
+    readonly worker: JournalStreamPosition;
     readonly projectionRevision: number;
     readonly lastCursorAdvanceAt: string | null;
 }
@@ -176,6 +193,8 @@ export interface ReplayRecoveryReport {
  * value for the rest rather than inventing one.
  */
 export interface TriggerCandidate {
+    /** Absent from a source that reads only the coordinator journal. */
+    readonly stream?: JournalStream;
     readonly eventId: string;
     readonly sequence: number;
     readonly eventType: string;
@@ -187,8 +206,20 @@ export interface TriggerCandidate {
     readonly journalIdentity?: string | null;
 }
 
+/** What one poll covered in one journal stream. */
+export interface WatcherStreamProgress {
+    readonly fromSequence: number;
+    readonly scanned: number;
+    readonly highWaterSequence: number;
+    readonly cursorAdvancedTo: string | null;
+}
+
 /**
  * What one bounded watcher poll ingested, bypassed, or suppressed.
+ *
+ * `fromSequence`, `highWaterSequence`, and `cursorAdvancedTo` describe the
+ * coordinator stream and `worker` the worker stream. `scanned` and every event
+ * list cover both.
  *
  * `cursorAdvancedTo` is the durable outcome of the poll: the event ID the
  * cursor was checkpointed to, or `null` when the poll checkpointed nothing
@@ -210,6 +241,7 @@ export interface WatcherPollReport {
     readonly invalidatedTriggerIds: readonly string[];
     readonly highWaterSequence: number;
     readonly cursorAdvancedTo: string | null;
+    readonly worker: WatcherStreamProgress;
 }
 
 /** What the routing layer (CA-05) reports back for one M0 candidate. */

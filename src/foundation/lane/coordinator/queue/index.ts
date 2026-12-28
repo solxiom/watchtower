@@ -22,9 +22,9 @@ export {
     holdsCycle, reservationFor, reservationForCorrelation, reservationForEvent,
     reservationForUncertainty, withReservation, withoutCycle
 } from './cycleReservations.js';
-export {pollReport, settledPrefix} from './watcherPollReport.js';
-export {checkpointTargets, scanFenceOf} from './pollCursorFence.js';
-export type {Disposition, PollReportInput} from './watcherPollReport.js';
+export {pollReport, settledPrefix, streamProgress, streamRunOf} from './watcherPollReport.js';
+export {checkpointTargets, scanFenceOf, scanWindowOf, streamPositionOf, withStreamPosition} from './pollCursorFence.js';
+export type {Disposition, PollReportInput, StreamRun} from './watcherPollReport.js';
 export {
     cursorPath, emptyCursorDocument, emptyQueueDocument, queuePath,
     readCursorDocument, readQueueDocument, writeCursorDocument, writeQueueDocument
@@ -46,4 +46,4 @@ export {commitProjection} from './projectionTransaction.js';
 export type {ProjectionDecision, RevisionedProjection} from './projectionTransaction.js';
 export {admitUncertainEscalation, escalationEventIdFor} from './uncertainEscalation.js';
 export type {EscalationAdmissionOptions} from './uncertainEscalation.js';
-export type {ScanCheckpoint, TriggerScanPage, TriggerScanWindow} from './queuePorts.js';
+export type {ScanCheckpoint, StreamScanPosition, TriggerScanPage, TriggerScanWindow} from './queuePorts.js';

@@ -147,7 +147,7 @@ export function ingestOf(candidates: readonly TriggerCandidate[], byteLength: nu
         async scan(window) {
             return {
                 candidates: candidates.filter((candidate) => candidate.sequence >= window.fromSequence).slice(0, window.limit),
-                byteLength
+                byteLength, workerByteLength: null
             };
         }
     };
@@ -162,7 +162,7 @@ export function recordingIngest(candidates: readonly TriggerCandidate[]): Trigge
             seen.push(window);
             return {
                 candidates: candidates.filter((candidate) => candidate.sequence >= window.fromSequence).slice(0, window.limit),
-                byteLength: 4096
+                byteLength: 4096, workerByteLength: null
             };
         }
     };

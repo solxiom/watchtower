@@ -21,7 +21,7 @@ import {
 import {
     type CoordinatorCursorDocument
 } from '../../../../contracts/coordinatorReplay.js';
-import {parseCursorDocument, parseQueueDocument} from './queueValidation.js';
+import {parseCursorDocument, parseQueueDocument, UNSTARTED_STREAM_POSITION} from './queueValidation.js';
 import type {QueueFileSystem} from './queuePorts.js';
 
 /** A queue or cursor projection past this is a corruption condition, not a normal read. */
@@ -44,10 +44,8 @@ export function emptyQueueDocument(laneId: string): CoordinatorQueueDocument {
 
 export function emptyCursorDocument(laneId: string): CoordinatorCursorDocument {
     return Object.freeze({
-        schemaVersion: 1 as const, laneId, journalIdentity: null, lastProcessedEventId: null,
-        lastProcessedSequence: -1, lastByteOffset: 0, journalByteLength: 0, prefixDigest: null,
-        projectionRevision: 0,
-        lastCursorAdvanceAt: null
+        schemaVersion: 1 as const, laneId, journalIdentity: null, ...UNSTARTED_STREAM_POSITION,
+        worker: UNSTARTED_STREAM_POSITION, projectionRevision: 0, lastCursorAdvanceAt: null
     });
 }
 

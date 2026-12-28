@@ -15,6 +15,9 @@
  * the first event that opened a cycle — because a cycle is outstanding work,
  * and §14 advances the cursor "only after durable handling".
  *
+ * Coordinator and worker events arrive merged but are checkpointed per stream, so
+ * an event held in one journal never holds the other's position.
+ *
  * A crash anywhere before the checkpoint simply re-scans the same window. That
  * is safe precisely because every step is idempotent: holds are replaced by
  * blocker ID, activation invalidation is a set difference, and re-enqueue is
@@ -26,17 +29,17 @@
  * becomes a hold, and `specification-revision-activated` carries the revision
  * that invalidates pack-bound queue entries. Neither is computed here.
  */
-import type {
-    CoordinatorTrigger, ImpactScopedHold
+import {
+    CoordinatorQueueError, type CoordinatorTrigger, type ImpactScopedHold
 } from '../../../../contracts/coordinatorQueue.js';
 import type {
-    M0Disposition, TriggerCandidate, WatcherPollReport
+    CoordinatorCursorDocument, JournalStream, M0Disposition, TriggerCandidate, WatcherPollReport, WatcherStreamProgress
 } from '../../../../contracts/coordinatorReplay.js';
-import {pollReport, settledPrefix, type Disposition} from './watcherPollReport.js';
+import {pollReport, settledPrefix, streamProgress, streamRunOf, type Disposition, type StreamRun} from './watcherPollReport.js';
 import type {CoordinatorQueue} from './CoordinatorQueue.js';
 import type {CoordinatorReplay} from './CoordinatorReplay.js';
 import type {CursorManager} from './CursorManager.js';
-import {checkpointTargets, scanFenceOf} from './pollCursorFence.js';
+import {checkpointTargets, scanWindowOf, streamPositionOf} from './pollCursorFence.js';
 import type {
     QueueClock, QueueIdFactory, TriggerClassification, TriggerClassifier, TriggerIngestSource
 } from './queuePorts.js';
@@ -82,7 +85,7 @@ export class WatcherPoller {
     }
 
     /**
-     * One bounded poll from the durable cursor, followed by one checkpoint.
+     * One bounded poll from the durable cursor, followed by one checkpoint per stream.
      *
      * M0 candidates are handed to routing and never enqueued: "M0 observations
      * and preauthorized effects" are handled without a decision cycle (§14 step
@@ -95,28 +98,16 @@ export class WatcherPoller {
         // and starting a scan from a stale position would re-deliver events that
         // are already settled.
         const cursor = this.options.cursor.reload();
-        const fromSequence = cursor.lastProcessedSequence + 1;
         // The cursor's own durable boundary is handed to the source as a fence,
         // not as a hint: a source that can see journal bytes must refuse a
         // journal that no longer presents that boundary rather than read on
         // under a stale cursor (correction-04 F4).
-        const page = await this.options.ingest.scan({
-            fromSequence, fromByteOffset: cursor.lastByteOffset, limit: this.pollLimit,
-            expected: scanFenceOf(cursor)
-        });
-        const candidates = page.candidates;
-        if (candidates.length === 0) {
-            return pollReport({
-                fromSequence, scanned: 0, highWaterSequence: cursor.lastProcessedSequence,
-                reason: 'WATCHER_NO_EVENTS', ok: false
-            });
-        }
+        const {candidates, byteLength, workerByteLength} = await this.options.ingest.scan(scanWindowOf(cursor, this.pollLimit));
         const dispositions: Disposition[] = [];
         for (const candidate of candidates) dispositions.push(await this.handle(candidate));
         return pollReport({
-            fromSequence, scanned: candidates.length,
-            highWaterSequence: candidates[candidates.length - 1].sequence, reason: null, ok: true,
-            cursorAdvancedTo: this.checkpoint(cursor.lastProcessedEventId, settledPrefix(candidates, dispositions), page.byteLength),
+            coordinator: this.settle(cursor, 'coordinator', streamRunOf('coordinator', candidates, dispositions), byteLength),
+            worker: this.settle(cursor, 'worker', streamRunOf('worker', candidates, dispositions), workerByteLength),
             dispositions
         });
     }
@@ -130,9 +121,11 @@ export class WatcherPoller {
             return {settled: disposition.handled, m0EventId: candidate.eventId, m0Unhandled: !disposition.handled};
         }
         const outcome = await this.options.replay.admit(this.triggerFor(candidate, classification));
-        return outcome.ok
-            ? {settled: false, enqueuedTriggerId: outcome.triggerId}
-            : {settled: true, duplicateEventId: candidate.eventId};
+        if (outcome.ok) return {settled: false, enqueuedTriggerId: outcome.triggerId};
+        // A full queue took nothing, so the event is not handled. Failing the poll
+        // leaves the cursor in front of it instead of consuming it as a duplicate.
+        if (outcome.reason === 'queue-full') throw new CoordinatorQueueError(outcome.code, candidate.eventId, outcome.message);
+        return {settled: true, duplicateEventId: candidate.eventId};
     }
 
     /**
@@ -155,8 +148,8 @@ export class WatcherPoller {
     }
 
     /**
-     * Check the cursor forward across the settled prefix. Returns the event ID
-     * the cursor now stands at, or `null` when nothing was checkpointed — which
+     * Check one stream's cursor forward across its settled prefix. The reported event
+     * ID is where it now stands, or `null` when nothing was checkpointed — which
      * includes a refused checkpoint, because a poll must never report a
      * position the durable cursor does not actually hold.
      *
@@ -165,12 +158,15 @@ export class WatcherPoller {
      * contiguous from where it currently stands before it moves, and it can only
      * prove that from the sequences (correction-03 F2).
      */
-    private checkpoint(
-        currentCursor: string | null, settled: readonly TriggerCandidate[], byteLength: number | null
-    ): string | null {
-        if (settled.length === 0) return null;
-        const result = this.options.cursor.checkpointHandled(currentCursor, checkpointTargets(settled, byteLength));
-        return result.ok ? result.newCursor : null;
+    private settle(
+        cursor: CoordinatorCursorDocument, stream: JournalStream, run: StreamRun, byteLength: number | null
+    ): WatcherStreamProgress {
+        const start = streamPositionOf(cursor, stream);
+        const settled = settledPrefix(run);
+        if (settled.length === 0) return streamProgress(start, run, null);
+        const result = this.options.cursor.checkpointHandled(
+            start.lastProcessedEventId, checkpointTargets(settled, byteLength), stream);
+        return streamProgress(start, run, result.ok ? result.newCursor : null);
     }
 
     private triggerFor(candidate: TriggerCandidate, classification: TriggerClassification): CoordinatorTrigger {

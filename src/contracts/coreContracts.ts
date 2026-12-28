@@ -30,7 +30,7 @@ export {
     exitCodeFor
 } from './exitCodes.js';
 export type {ExitCode} from './exitCodes.js';
-export {roleEventCompatibility, validateEventCompatibility} from './events.js';
+export {roleEventCompatibility, validateEventCompatibility, WORKER_EVENT_JOURNAL_PATH} from './events.js';
 export type {WorkerEventRecord} from './events.js';
 export type {
     AccessMode,

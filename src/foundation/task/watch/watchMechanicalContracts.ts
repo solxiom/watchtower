@@ -84,6 +84,6 @@ function pollFields(poll: WatcherPollReport | null) {
         outcome: poll.reason === 'WATCHER_NO_EVENTS' ? 'no-work' : 'ingested',
         fromSequence: poll.fromSequence, scanned: poll.scanned, enqueued: poll.enqueuedTriggerIds.length,
         duplicates: poll.duplicateEventIds.length, observed: poll.m0EventIds.length - poll.m0UnhandledEventIds.length,
-        held: poll.m0UnhandledEventIds.length, cursorAdvancedTo: poll.cursorAdvancedTo
+        held: poll.m0UnhandledEventIds.length, cursorAdvancedTo: poll.cursorAdvancedTo, worker: poll.worker
     };
 }

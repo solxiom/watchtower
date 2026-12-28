@@ -126,7 +126,7 @@ export class NirvanaInstallVerifier {
             phase: 'verify',
             failureReason: 'RELOCATION_FAILED'
         });
-        if (!output.includes('"cliVersion":"0.1.2"')) {
+        if (!output.includes('"cliVersion":"0.1.3"')) {
             throw new NirvanaClosureError('RELOCATION_FAILED', 'verify', cliPath, 'Relocated CLI smoke returned unexpected output.');
         }
         const schemaPath = path.join(prefix, 'lib', 'node_modules', 'watchtower', 'runtime-nvb', 'nvb-manifest.json');

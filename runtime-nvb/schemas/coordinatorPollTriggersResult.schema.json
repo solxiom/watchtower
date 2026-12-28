@@ -7,10 +7,10 @@
       "additionalProperties": false,
       "required": [
         "schemaVersion", "ok", "operation", "candidates", "partialTail",
-        "endByteOffset", "journalByteLength", "readRanges", "exhausted"
+        "endByteOffset", "journalByteLength", "readRanges", "exhausted", "worker"
       ],
       "properties": {
-        "schemaVersion": {"const": 1},
+        "schemaVersion": {"const": 2},
         "ok": {"const": true},
         "operation": {"const": "poll-triggers"},
         "partialTail": {"type": "boolean"},
@@ -30,17 +30,42 @@
             }
           }
         },
+        "worker": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["partialTail", "endByteOffset", "journalByteLength", "readRanges", "exhausted"],
+          "properties": {
+            "partialTail": {"type": "boolean"},
+            "endByteOffset": {"type": "integer", "minimum": 0},
+            "journalByteLength": {"type": "integer", "minimum": 0},
+            "exhausted": {"type": "boolean"},
+            "readRanges": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["offset", "length"],
+                "properties": {
+                  "offset": {"type": "integer", "minimum": 0},
+                  "length": {"type": "integer", "minimum": 0}
+                }
+              }
+            }
+          }
+        },
         "candidates": {
           "type": "array",
-          "maxItems": 200,
+          "maxItems": 400,
           "items": {
             "type": "object",
             "additionalProperties": false,
             "required": [
               "eventId", "sequence", "eventType", "correlationId", "batchId", "at", "byteOffset",
-              "recordDigest"
+              "recordDigest", "stream"
             ],
             "properties": {
+              "stream": {"enum": ["coordinator", "worker"]},
               "eventId": {"type": "string", "minLength": 1},
               "sequence": {"type": "integer", "minimum": 0},
               "eventType": {"type": "string", "minLength": 1},
@@ -59,21 +84,23 @@
       "additionalProperties": false,
       "required": ["schemaVersion", "ok", "failure"],
       "properties": {
-        "schemaVersion": {"const": 1},
+        "schemaVersion": {"const": 2},
         "ok": {"const": false},
         "failure": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["code"],
+          "required": ["code", "stream"],
           "properties": {
             "code": {
               "enum": [
                 "COORDINATOR_POLL_INPUT_INVALID",
                 "COORDINATOR_POLL_PATH_ESCAPE",
                 "COORDINATOR_POLL_JOURNAL_UNREADABLE",
-                "COORDINATOR_POLL_CURSOR_MISMATCH"
+                "COORDINATOR_POLL_CURSOR_MISMATCH",
+                "COORDINATOR_POLL_WORKER_EVENT_INVALID"
               ]
-            }
+            },
+            "stream": {"enum": ["coordinator", "worker", null]}
           }
         }
       }

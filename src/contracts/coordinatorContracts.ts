@@ -122,5 +122,6 @@ export {CYCLE_PHASE_EVENTS} from './coordinatorReplay.js';
 export type {
     CoordinatorCursorDocument, CursorAdvanceAuthority, CursorAdvanceRefused, CursorAdvanceResult,
     CursorAdvanced, CycleRecoveryAction, CycleRecoveryPlan, CyclePhaseEvent, EscalationAdmission,
-    M0Disposition, ReplayRecoveryReport, TriggerCandidate, UncertainEscalation, WatcherPollReport
+    JournalStream, JournalStreamPosition, M0Disposition, ReplayRecoveryReport, TriggerCandidate,
+    UncertainEscalation, WatcherPollReport, WatcherStreamProgress
 } from './coordinatorReplay.js';

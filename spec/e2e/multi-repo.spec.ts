@@ -54,8 +54,8 @@ function commitBatchChange(repoPath: string, fileName: string): string {
 }
 
 function seedAcceptEvent(laneDir: string, laneId: string, commits: Readonly<Record<string, string>>): void {
-    mkdirSync(join(laneDir, 'coordinator', 'journal'), {recursive: true});
-    nodeEffectFileSystem.appendLine(join(laneDir, 'coordinator', 'journal', 'worker-events.jsonl'), JSON.stringify({
+    mkdirSync(join(laneDir, 'state'), {recursive: true});
+    nodeEffectFileSystem.appendLine(join(laneDir, 'state', 'worker-events.jsonl'), JSON.stringify({
         schemaVersion: 1, eventId: 'rel-02-accept-1', type: 'accept', sequence: 0, at: '2026-08-11T12:00:00.000Z',
         laneId, producer: 'reviewer-1', correlationId: BATCH_ID, causationId: null, policyVersion: 'shipping-v1',
         payload: {role: 'reviewer', batch: BATCH_ID, session: REVIEWER_SESSION, commits}
@@ -249,7 +249,7 @@ if (requireDist()) {
             // The reviewer `accept` worker event this suite's `beforeAll` wrote
             // is a durable journal line the push outcome never touches — read
             // directly, independent of any other spec's derived effect state.
-            const workerEvents = readFileSync(join(fixture.laneDir, 'coordinator', 'journal', 'worker-events.jsonl'), 'utf8')
+            const workerEvents = readFileSync(join(fixture.laneDir, 'state', 'worker-events.jsonl'), 'utf8')
                 .trim().split('\n').map((line) => JSON.parse(line) as {type: string; payload: {batch: string}});
             expect(workerEvents.some((event) => event.type === 'accept' && event.payload.batch === BATCH_ID)).toBeTrue();
             // correction-01 finding #1 (blocker, not a fixture omission): the

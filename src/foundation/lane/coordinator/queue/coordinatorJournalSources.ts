@@ -41,7 +41,7 @@ const UNCERTAIN_PHASE_EVENT = 'coordinator-effect-attempted';
  * addresses events by sequence and never exposes journal offsets — which is also
  * why candidates from this source carry no `byteOffset` and a checkpoint written
  * from them retains the cursor's previously stored offset rather than inventing
- * one.
+ * one. It covers the coordinator stream only and ignores the window's `worker`.
  */
 export function triggerIngestFromIndex(reader: RuntimeEventReader): TriggerIngestSource {
     return Object.freeze({
@@ -50,7 +50,7 @@ export function triggerIngestFromIndex(reader: RuntimeEventReader): TriggerInges
             // No byte length and no per-record digest: the index addresses
             // events by sequence and cannot see journal bytes, so it can neither
             // verify the incoming boundary nor honestly describe a new one.
-            return Object.freeze({candidates: Object.freeze(page.items.map(candidateFor)), byteLength: null});
+            return Object.freeze({candidates: Object.freeze(page.items.map(candidateFor)), byteLength: null, workerByteLength: null});
         }
     });
 }

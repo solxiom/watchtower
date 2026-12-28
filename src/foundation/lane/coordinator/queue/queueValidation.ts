@@ -23,7 +23,7 @@ import {
     type OpenCycleReservation, type QueueEntry, type TriggerClass
 } from '../../../../contracts/coordinatorQueue.js';
 import {
-    type CoordinatorCursorDocument
+    type CoordinatorCursorDocument, type JournalStreamPosition
 } from '../../../../contracts/coordinatorReplay.js';
 import {priorityOf} from './queuePriority.js';
 
@@ -52,6 +52,10 @@ export function parseQueueDocument(value: unknown, path: string, expectedLaneId:
     });
 }
 
+export const UNSTARTED_STREAM_POSITION: JournalStreamPosition = Object.freeze({
+    lastProcessedEventId: null, lastProcessedSequence: -1, lastByteOffset: 0, journalByteLength: 0, prefixDigest: null
+});
+
 export function parseCursorDocument(value: unknown, path: string, expectedLaneId: string): CoordinatorCursorDocument {
     const record = requireObject(value, path, 'CURSOR_STATE_UNREADABLE');
     requireSchemaVersion(record.schemaVersion, path, 'CURSOR_STATE_UNREADABLE');
@@ -59,13 +63,24 @@ export function parseCursorDocument(value: unknown, path: string, expectedLaneId
         schemaVersion: 1 as const,
         laneId: requireLaneIdentity(record.laneId, expectedLaneId, path, 'CURSOR_STATE_UNREADABLE', 'cursor projection'),
         journalIdentity: requireNullableString(record.journalIdentity, path, 'CURSOR_STATE_UNREADABLE', 'journalIdentity'),
-        lastProcessedEventId: requireNullableString(record.lastProcessedEventId, path, 'CURSOR_STATE_UNREADABLE', 'lastProcessedEventId'),
-        lastProcessedSequence: requireSequence(record.lastProcessedSequence, path, 'CURSOR_STATE_UNREADABLE', 'lastProcessedSequence'),
-        lastByteOffset: requireCount(record.lastByteOffset, path, 'CURSOR_STATE_UNREADABLE', 'lastByteOffset'),
-        journalByteLength: requireCount(record.journalByteLength, path, 'CURSOR_STATE_UNREADABLE', 'journalByteLength'),
-        prefixDigest: requireNullableString(record.prefixDigest, path, 'CURSOR_STATE_UNREADABLE', 'prefixDigest'),
+        ...parseStreamPosition(record, path, ''),
+        // Absent only from a cursor written before worker events were polled, where
+        // "unstarted" is the truth. Present but malformed is refused like any member.
+        worker: record.worker === undefined ? UNSTARTED_STREAM_POSITION
+            : parseStreamPosition(requireObject(record.worker, path, 'CURSOR_STATE_UNREADABLE'), path, 'worker.'),
         projectionRevision: requireCount(record.projectionRevision, path, 'CURSOR_STATE_UNREADABLE', 'projectionRevision'),
         lastCursorAdvanceAt: requireNullableString(record.lastCursorAdvanceAt, path, 'CURSOR_STATE_UNREADABLE', 'lastCursorAdvanceAt')
+    });
+}
+
+function parseStreamPosition(record: Record<string, unknown>, path: string, prefix: string): JournalStreamPosition {
+    const reason = 'CURSOR_STATE_UNREADABLE';
+    return Object.freeze({
+        lastProcessedEventId: requireNullableString(record.lastProcessedEventId, path, reason, `${prefix}lastProcessedEventId`),
+        lastProcessedSequence: requireSequence(record.lastProcessedSequence, path, reason, `${prefix}lastProcessedSequence`),
+        lastByteOffset: requireCount(record.lastByteOffset, path, reason, `${prefix}lastByteOffset`),
+        journalByteLength: requireCount(record.journalByteLength, path, reason, `${prefix}journalByteLength`),
+        prefixDigest: requireNullableString(record.prefixDigest, path, reason, `${prefix}prefixDigest`)
     });
 }
 

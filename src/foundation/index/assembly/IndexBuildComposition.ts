@@ -1,4 +1,5 @@
 import {join} from 'node:path';
+import {WORKER_EVENT_JOURNAL_PATH} from '../../../contracts/index.js';
 import {RuntimeCatalog} from '../../runtime/index.js';
 import {LaneInstallIdentityReader} from '../../read/LaneInstallIdentityReader.js';
 import {NirvanaLaneTaskRunner} from '../../task/runtime/index.js';
@@ -16,7 +17,7 @@ export function createDefaultIndexBuildComposition(): {readonly operation: Coord
     const acceptedPack: AcceptedPackSource = {resolve: resolveAcceptedPack};
     const contextOptions: LaneIndexBuildContextOptions = {
         acceptedPack, baseEnvironment: {path: process.env.PATH ?? '', home: process.env.HOME ?? ''},
-        runtimeIndexes: (lane) => [{databasePath: join(lane.laneDir, 'coordinator/index/runtime.sqlite'), journalPath: join(lane.laneDir, 'state/worker-events.jsonl')}]
+        runtimeIndexes: (lane) => [{databasePath: join(lane.laneDir, 'coordinator/index/runtime.sqlite'), journalPath: join(lane.laneDir, WORKER_EVENT_JOURNAL_PATH)}]
     };
     const currentState: IndexBuildCurrentStateReader = {read: (request) => {
         const install = new LaneInstallIdentityReader().read(request.context.laneDir);

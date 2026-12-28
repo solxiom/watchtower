@@ -3,7 +3,8 @@ export {
     ERROR_DEFINITIONS, MAX_CONTEXT_VALUE_LENGTH, WatchtowerError, createWatchtowerError, isErrorCode,
     ROUTING_CAPABILITY_CLASSES, ROUTING_DECISION_CLASSES,
     EXIT_CONFLICT, EXIT_INTERNAL, EXIT_INVALID_INPUT, EXIT_NOT_FOUND, EXIT_UNAVAILABLE,
-    errorCodeExitCodes, exitCodeFor, roleEventCompatibility, validateEventCompatibility
+    errorCodeExitCodes, exitCodeFor, roleEventCompatibility, validateEventCompatibility,
+    WORKER_EVENT_JOURNAL_PATH
 } from './coreContracts.js';
 export type {
     ErrorCode, ErrorContext, ErrorContextInput, WatchtowerErrorPayload,
@@ -162,7 +163,8 @@ export type {
     OpenCycleReservation, QueueEntry, TriggerClass,
     CoordinatorCursorDocument, CursorAdvanceAuthority, CursorAdvanceRefused, CursorAdvanceResult,
     CursorAdvanced, CycleRecoveryAction, CycleRecoveryPlan, CyclePhaseEvent, EscalationAdmission,
-    M0Disposition, ReplayRecoveryReport, TriggerCandidate, UncertainEscalation, WatcherPollReport
+    JournalStream, JournalStreamPosition, M0Disposition, ReplayRecoveryReport, TriggerCandidate,
+    UncertainEscalation, WatcherPollReport, WatcherStreamProgress
 } from './coordinatorContracts.js';
 
 export {

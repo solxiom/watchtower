@@ -79,6 +79,24 @@ describe('ForegroundWatchMechanicalCycle', () => {
         expect(renderWatchTick(1, report)[0]).toContain('"outcome":"no-work"');
     });
 
+    it('ingests a worker verdict appended between two ticks', async () => {
+        writeJournal(laneDir, []);
+        expect(renderWatchTick(1, await cycle().run(signal))[0]).toContain('"outcome":"no-work"');
+        mkdirSync(join(laneDir, 'state'), {recursive: true});
+        appendFileSync(join(laneDir, 'state', 'worker-events.jsonl'), `${JSON.stringify(durableEvent(0, 'reject', {
+            eventId: 'worker-0', payload: {role: 'reviewer', batch: 'MSP-01', session: 'review-1'}
+        }))}\n`);
+
+        const report = await cycle().run(signal);
+        const line = renderWatchTick(2, report)[0];
+        expect(line).toContain('"outcome":"ingested"');
+        expect(line).toContain('"enqueued":1');
+        expect(line).toContain('"worker":{"fromSequence":0,"scanned":1,"highWaterSequence":0,"cursorAdvancedTo":null}');
+        expect(queue().entries.map(({trigger}) => [trigger.eventType, trigger.batchId, trigger.decisionClass]))
+            .toEqual([['reject', 'MSP-01', 'D3']]);
+        expect(report.failures).toEqual([]);
+    });
+
     it('advances the durable cursor across observations in one tick and resumes from it in the next', async () => {
         writeJournal(laneDir, ['coordinator-cycle-requested', 'coordinator-routed']);
         const report = await cycle().run(signal);

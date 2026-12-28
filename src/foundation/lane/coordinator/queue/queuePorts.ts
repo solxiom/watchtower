@@ -51,7 +51,7 @@ export interface QueueIdFactory {
 }
 
 /**
- * One bounded scan window over the authoritative coordinator journal.
+ * One bounded scan window over the authoritative journals.
  *
  * `fromByteOffset` accompanies `fromSequence` because a sequence alone forces a
  * reader to count records from the start of the journal; the durable cursor
@@ -65,11 +65,19 @@ export interface QueueIdFactory {
  * SQLite index, which addresses events by sequence — ignores it, and a cursor
  * fed from that source simply never acquires one.
  */
-export interface TriggerScanWindow {
+export interface StreamScanPosition {
     readonly fromSequence: number;
     readonly fromByteOffset: number;
-    readonly limit: number;
     readonly expected: ScanCheckpoint | null;
+}
+
+/**
+ * The top-level position is the coordinator stream. `limit` bounds each stream
+ * separately, so a stream whose cursor is held cannot use up the other's page.
+ */
+export interface TriggerScanWindow extends StreamScanPosition {
+    readonly limit: number;
+    readonly worker: StreamScanPosition;
 }
 
 /** The boundary a poll proves it is resuming from, and the one it hands back. */
@@ -82,16 +90,17 @@ export interface ScanCheckpoint {
 /**
  * One bounded page. Each candidate carries its own anchor digest in
  * `prefixDigest`, so a cursor that stops mid-page still records the boundary it
- * actually reached; `byteLength` is the journal size the source observed, and is
- * `null` for a source that cannot see journal bytes.
+ * actually reached; each byte length is the journal size the source observed, and
+ * is `null` for a source that cannot see journal bytes.
  */
 export interface TriggerScanPage {
     readonly candidates: readonly TriggerCandidate[];
     readonly byteLength: number | null;
+    readonly workerByteLength: number | null;
 }
 
 /**
- * A bounded scan of the authoritative coordinator journal from a cursor
+ * A bounded scan of the authoritative journals from a cursor
  * position. Bounded by contract: an unbounded tail read is not an acceptable
  * degraded mode, so `limit` is mandatory and has no default.
  */
