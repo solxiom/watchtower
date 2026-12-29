@@ -89,16 +89,16 @@ export class WatchLaneObserver implements WatchPassObserver {
         if (!this.baselined) {
             this.baselined = true;
             this.passes = 0;
-            if (running.length > 0) this.enqueue(attachment, config, 'attach', running);
+            if (running.length > 0) this.enqueue(attachment, config, 'attach', running, pass.at);
             else this.enqueueNotice(attachment, 'attach', inFlight === null
                 ? notice('unknown', ['OBSERVE_IN_FLIGHT_UNKNOWN'], 'The ready set was not computed, so no batch could be observed.')
                 : notice('ok', [], 'No dispatched batch was in flight at attach.'));
         } else if (this.passes >= config.everyPasses && running.length > 0 && free) {
             this.passes = 0;
             this.checkWatcher(attachment, config);
-            this.enqueue(attachment, config, 'heartbeat', running);
+            this.enqueue(attachment, config, 'heartbeat', running, pass.at);
         }
-        if (launched.length > 0) this.enqueue(attachment, config, 'post-dispatch', launched);
+        if (launched.length > 0) this.enqueue(attachment, config, 'post-dispatch', launched, pass.at);
     }
 
     /** An unusable setting is reported once until it changes. An unreadable file enables nothing. */
@@ -117,12 +117,14 @@ export class WatchLaneObserver implements WatchPassObserver {
         }
     }
 
-    private enqueue(attachment: Attachment, config: WatchObserverConfig, trigger: ObserveTrigger, batchIds: readonly string[]): void {
+    private enqueue(
+        attachment: Attachment, config: WatchObserverConfig, trigger: ObserveTrigger, batchIds: readonly string[], passAt: string
+    ): void {
         this.run(async () => {
             const records: WatchObservation[] = [];
             for (const batchId of batchIds) {
                 const look = await this.options.looks.take({
-                    config, trigger, batchId, reviewRefusal: this.refusals.get(batchId) ?? null, cancellation: attachment.cancellation
+                    config, trigger, batchId, passAt, reviewRefusal: this.refusals.get(batchId) ?? null, cancellation: attachment.cancellation
                 });
                 if (attachment.cancellation.aborted) return;
                 const record = this.options.recorder.record(attachment.sink, trigger, batchId, look);

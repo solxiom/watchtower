@@ -14,10 +14,10 @@ const AT = '2026-08-08T00:00:00.000Z';
 const GOVERNED: BatchEvidence['governance'] = {launch: null, implementer: null, reviewer: null};
 const evidenceOf = (tmux: SessionEvidence, overrides: Partial<BatchEvidence> = {}): BatchEvidence => ({
     laneSlug: 'demo', batchId: 'MSP-01', role: 'implementer', session: 'msp-batch-MSP-01', governance: GOVERNED, edge: null,
-    reviewRefusal: null, route: ROUTED, tmux, ...overrides
+    reviewRefusal: null, otherReviewers: {settled: [], unsettled: []}, route: ROUTED, tmux, ...overrides
 });
 const judge = (tmux: SessionEvidence, overrides: Partial<BatchEvidence> = {}, minutes = 0, sessionAlert = true) =>
-    judgeWith(evidenceOf(tmux, overrides), {now: new Date(Date.parse(AT) + minutes * 60_000), graceMs: 30 * 60_000, sessionAlert});
+    judgeWith(evidenceOf(tmux, overrides), {now: new Date(Date.parse(AT) + minutes * 60_000), graceMs: 30 * 60_000, sessionAlert, passAt: AT});
 
 describe('pane evidence', () => {
     it('keeps the end of the pane within the byte limit without splitting a character', () => {

@@ -17,7 +17,7 @@ import {
 import type {BatchGovernance} from './batchGovernance.js';
 import {appendDispatchEdge, readDispatchEdges} from './dispatchEdgeFile.js';
 
-/** Where a role's session runs, as the lane's routes name it now. */
+/** Where a role's session runs, as the lane records it. */
 export interface DownstreamTarget {
     readonly session: string;
     readonly osUser: string | null;
@@ -28,7 +28,7 @@ export interface DispatchEdgeLedgerOptions {
     readonly laneId: string;
     readonly clock: {now(): Date};
     readonly governance: (batchId: string) => BatchGovernance;
-    readonly target: (role: GuardedRole, batchId: string) => DownstreamTarget | null;
+    readonly target: (role: GuardedRole, batchId: string, causationId: string) => DownstreamTarget | null;
     /** The handoff the watcher last launched a reviewer for. */
     readonly reviewedHandoff: (batchId: string) => string | null;
 }
@@ -80,7 +80,7 @@ export class DispatchEdgeLedger {
         const {role, batchId, causationId, dispatchedAt} = opening;
         const edges = this.edges();
         const known = edges.filter((edge) => edge.causationId === causationId && edge.downstream.role === role).length;
-        const target = this.options.target(role, batchId);
+        const target = this.options.target(role, batchId, causationId);
         if ((known > 0 && !again) || target === null) return;
         this.release(batchId, role, 'superseded');
         // A new implementer launch also ends any wait for the previous attempt's review.

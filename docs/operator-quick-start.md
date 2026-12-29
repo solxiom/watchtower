@@ -189,8 +189,12 @@ Watchtower version, then check:
 |------|------------|
 | `LIFECYCLE_BLOCKED_STALE` | Resolve the recorded blocker, then continue or relaunch the worker yourself |
 | `LIFECYCLE_DISPATCH_ZOMBIE` | Check the checkout for work the worker left. The watcher never relaunches it |
-| `LIFECYCLE_HANDOFF_NO_REVIEWER` | Read `reviewLaunches` in `WATCH_TICK` and correct `coordinator/reviewer-routes.json` |
+| `LIFECYCLE_HANDOFF_NO_REVIEWER` | If the record names a leftover reviewer session, close it as described there. Otherwise read `reviewLaunches` in `WATCH_TICK` and correct `coordinator/reviewer-routes.json` |
 | `LIFECYCLE_WATCHER_STALE` | The watcher was paused, for example by sleep. Check what happened meanwhile |
+
+Each handoff is reviewed in a new session, and the watcher never closes a finished one.
+`WATCH_REVIEW_SESSION_STALE` in `reviewLaunches` lists finished sessions in
+`staleSessions`. The new review is already running, so close them when you have read them.
 
 If you take over a session, stop its alarms with `wt watch guard ack --edge=<id>`.
 

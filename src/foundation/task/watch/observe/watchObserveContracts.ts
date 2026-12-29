@@ -83,6 +83,8 @@ export interface WatchObservePointer {
 
 /** The facts of a mechanical pass the observer may see. It receives a copy and returns no decision. */
 export interface ObservedPass {
+    /** When the pass began. */
+    readonly at: string;
     /** `null` when the ready set could not be computed. */
     readonly inFlight: readonly string[] | null;
     /** The batch this pass launched, if it launched one. */

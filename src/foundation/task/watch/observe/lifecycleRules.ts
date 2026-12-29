@@ -16,6 +16,8 @@ export interface LifecyclePolicy {
     readonly now: Date;
     /** How long a blocker or an unreviewed handoff may wait. */
     readonly graceMs: number;
+    /** When the latest pass began. Its review-launch stage has not seen a newer handoff. */
+    readonly passAt: string;
     /** Whether a missing session needs attention although its worker recorded a blocker. */
     readonly sessionAlert: boolean;
 }
@@ -47,15 +49,19 @@ function judgeBlocked(evidence: BatchEvidence, blocked: GovernedEvent, {now, gra
     return ruleFinding(evidence, 'ok', [], `the ${evidence.role} recorded a blocker and is within its grace period`);
 }
 
-/** A refused launch or a reviewer that ended without a verdict will not fix itself, so neither waits. */
-function judgeHandoff(evidence: BatchEvidence, handoff: GovernedEvent, {now, graceMs}: LifecyclePolicy): ObserveFinding {
-    const {tmux, edge, reviewRefusal} = evidence;
+/**
+ * A refused launch, a reviewer that ended without a verdict, and a reviewer left
+ * from an earlier handoff will not fix themselves, so none of them waits.
+ */
+function judgeHandoff(evidence: BatchEvidence, handoff: GovernedEvent, {now, graceMs, passAt}: LifecyclePolicy): ObserveFinding {
+    const {tmux, edge, reviewRefusal, otherReviewers: {settled, unsettled}} = evidence;
     if (tmux.state === 'captured') {
         const {verdict, codes} = judgeWorker(evidence);
         return ruleFinding(evidence, verdict, codes, 'the reviewer pane shows activity');
     }
     const lost: readonly ObserveRuleCode[] = tmux.state === 'absent' && edge !== null ? ['SESSION_ABSENT'] : [];
-    if (reviewRefusal !== null || lost.length > 0 || (tmux.state === 'absent' && isOverdue(handoff, now, graceMs))) {
+    const leftover = tmux.state === 'absent' && settled.length + unsettled.length > 0 && Date.parse(handoff.at) <= Date.parse(passAt);
+    if (reviewRefusal !== null || lost.length > 0 || leftover || (tmux.state === 'absent' && isOverdue(handoff, now, graceMs))) {
         return ruleFinding(evidence, 'attention', [...lost, 'LIFECYCLE_HANDOFF_NO_REVIEWER'], '');
     }
     return tmux.state === 'unreadable' ? ruleFinding(evidence, 'unknown', ['OBSERVE_CAPTURE_FAILED'], '')

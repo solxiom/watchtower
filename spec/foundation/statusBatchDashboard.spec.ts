@@ -3,6 +3,7 @@ import type {DispatchEdge} from '../../src/contracts/watchDispatchEdges.js';
 import type {EffectJournalRecord, EffectPhase} from '../../src/contracts/effects.js';
 import type {StatusWarningCode, WorkerEventRecord} from '../../src/contracts/index.js';
 import {StatusBatchDashboard} from '../../src/foundation/status/StatusBatchDashboard.js';
+import {reviewSessionName} from '../../src/foundation/status/statusBatchEvidence.js';
 import {StatusEventProjection, type StatusBatchEvidence} from '../../src/foundation/status/index.js';
 import type {StatusLane} from '../../src/foundation/status/statusLaneTypes.js';
 
@@ -139,6 +140,15 @@ describe('status batch workers', () => {
         ]);
         expect(activeBatch?.phase).toBe('handoff');
         expect(activeBatch?.session).toBe('wt-review-B1-reviewer');
+    });
+
+    it('shows the reviewer of the latest handoff before one left from an earlier handoff', async () => {
+        const handoff = worker('handoff', 'implementer', 'B1', 4, 'impl-1');
+        const current = reviewSessionName('wt', 'B1', 'rev-1', handoff.eventId);
+        const {batchWorkers, activeBatch} = await run({evidence: {effects: launched('B1', 1)}, events: [handoff],
+            sessions: ['wt-batch-B1', 'wt-review-B1-rev-1', current]});
+        expect(batchWorkers.slice(1).map(({session, osUser}) => [session, osUser])).toEqual([[current, 'rev-1'], ['wt-review-B1-rev-1', 'rev-1']]);
+        expect(activeBatch?.session).toBe(current);
     });
 
     it('shows who is still guarded, and only for the session that was launched', async () => {

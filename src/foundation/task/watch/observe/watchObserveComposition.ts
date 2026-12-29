@@ -40,14 +40,15 @@ export function createWatchLaneObserver(
     const panes = new TmuxPaneReader({cwd: laneDir, path});
     const governance = (batchId: string) => readBatchGovernance(laneDir, laneId, batchId);
     const ledger = new DispatchEdgeLedger({
-        laneDir, laneId, clock, governance, target: (role, batchId) => downstreamTarget(laneDir, tmuxPrefix(), role, batchId),
+        laneDir, laneId, clock, governance,
+        target: (role, batchId, causationId) => downstreamTarget(laneDir, tmuxPrefix(), role, batchId, causationId),
         reviewedHandoff: (batchId) => readLaunchedHandoff(laneDir, batchId)
     });
     return new WatchLaneObserver({
         config: () => parseWatchObserverConfig(laneConfig()),
         looks: new BatchLooks({
             evidence: new ObserveEvidenceReader({
-                laneDir, laneSlug: slug, tmuxPrefix, governance, sessions, panes,
+                laneDir, laneId, laneSlug: slug, tmuxPrefix, governance, sessions, panes,
                 edge: (batchId, role, causationId) => ledger.find(batchId, role, causationId)
             }),
             model: new ObserveModelReader(new ObserverModelEndpoint({cwd: laneDir, path, home})), clock,

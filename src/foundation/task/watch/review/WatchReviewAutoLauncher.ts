@@ -7,7 +7,8 @@ import {lanePinnedDispatchRuntime, type PinnedDispatchRuntime} from '../dispatch
 import {tmuxSessions} from '../dispatch/watchDispatchRecovery.js';
 import type {DispatchLaneBindings} from '../dispatch/watchLaneBindings.js';
 import {batchesAwaitingReview} from './watchReviewHandoff.js';
-import {hasLiveReviewSession, reviewerLaunchParameters} from './watchReviewLaunchParams.js';
+import {readReviewSessions} from './reviewSessions.js';
+import {reviewerLaunchParameters} from './watchReviewLaunchParams.js';
 import {readAutoReviewEnabled, readReviewerRoute} from './readReviewerRoute.js';
 import {recordLaunchedHandoff, readLaunchedHandoff} from './reviewLaunchState.js';
 import type {WatchReviewLaunchReport} from './watchReviewContracts.js';
@@ -37,7 +38,8 @@ export class WatchReviewAutoLauncher {
 
     /**
      * `retries` names stuck handoffs the lane's settings let the watcher launch again, also when
-     * automatic review is off. A live reviewer session always prevents a second one.
+     * automatic review is off. A live session of this handoff, or one that may still be reviewing an
+     * earlier handoff, prevents a second one. A session that already gave its verdict does not.
      */
     async run(
         context: LaneRuntimeContext, polled: boolean, retries: ReadonlySet<string> = NO_RETRIES
@@ -68,9 +70,11 @@ export class WatchReviewAutoLauncher {
         pack: DispatchPack, bindings: DispatchLaneBindings, sessions: readonly string[], retry: boolean
     ): Promise<WatchReviewLaunchReport> {
         const {batchId, handoffEventId} = candidate;
-        if (hasLiveReviewSession(bindings.tmuxPrefix, batchId, sessions)) {
-            return report(batchId, 'skipped', null, 'WATCH_REVIEW_SESSION_LIVE');
-        }
+        const {current, settled, unsettled} = readReviewSessions({
+            laneDir: context.laneDir, laneId: context.laneId, tmuxPrefix: bindings.tmuxPrefix, batchId, handoffEventId, live: sessions
+        });
+        const occupied = current ?? unsettled[0];
+        if (occupied !== undefined) return report(batchId, 'skipped', occupied, 'WATCH_REVIEW_SESSION_LIVE');
         const again = readLaunchedHandoff(context.laneDir, batchId) === handoffEventId;
         if (again && (!retry || this.retried.has(handoffEventId))) {
             return report(batchId, 'skipped', null, 'WATCH_REVIEW_ALREADY_LAUNCHED');
@@ -88,14 +92,14 @@ export class WatchReviewAutoLauncher {
         }
         let parameters: JsonObject;
         try {
-            parameters = reviewerLaunchParameters(batchId, reviewerRoute, pack, bindings) as JsonObject;
+            parameters = reviewerLaunchParameters(batchId, handoffEventId, reviewerRoute, pack, bindings) as JsonObject;
         } catch {
             return report(batchId, 'refused', null, 'WATCH_REVIEW_PACK_MISSING');
         }
         if (!(this.options.accepts ?? defaultAccepts)(context, parameters)) {
             return report(batchId, 'refused', null, 'WATCH_REVIEW_RUNTIME_UNSUPPORTED');
         }
-        const session = typeof parameters.session === 'string' ? parameters.session : null;
+        const session = String(parameters.session);
         const retryAttempt = retry && (again || this.failedHandoffs.has(handoffEventId));
         const attempt = retryAttempt ? 2 : 1;
         const cycleId = this.options.ids.nextEventId();
@@ -111,9 +115,10 @@ export class WatchReviewAutoLauncher {
             return report(batchId, 'refused', session, reason === 'EFFECT_POSTCONDITION_FAILED' ? 'WATCH_REVIEW_LAUNCH_FAILED' : reason);
         }
         this.failedHandoffs.delete(handoffEventId);
-        recordLaunchedHandoff(context.laneDir, batchId, handoffEventId);
+        recordLaunchedHandoff(context.laneDir, batchId, handoffEventId, session);
         if (again || retryAttempt) this.retried.add(handoffEventId);
-        return report(batchId, 'launched', session, null);
+        return settled.length === 0 ? report(batchId, 'launched', session, null)
+            : {...report(batchId, 'launched', session, 'WATCH_REVIEW_SESSION_STALE'), staleSessions: settled};
     }
 }
 

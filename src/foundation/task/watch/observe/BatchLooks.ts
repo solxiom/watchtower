@@ -27,6 +27,8 @@ export interface LookRequest {
     readonly batchId: string;
     /** Why the latest pass refused to launch this batch's reviewer. */
     readonly reviewRefusal: string | null;
+    /** When the latest pass began. */
+    readonly passAt: string;
     readonly cancellation: AbortSignal;
 }
 
@@ -44,7 +46,7 @@ export class BatchLooks {
         let evidence: BatchEvidence | null = null;
         try {
             evidence = await this.probe(request);
-            const rules = this.judge(config, evidence);
+            const rules = this.judge(request, evidence);
             const {tmux} = evidence;
             if (config.model === null || rules.verdict !== 'unknown' || tmux.state !== 'captured' || cancellation.aborted) {
                 return {finding: rules, layer: 'rules', evidence};
@@ -63,18 +65,19 @@ export class BatchLooks {
     }
 
     /** One look, or for a new worker up to three spaced ones that end as soon as a rule decides. */
-    private async probe({config, trigger, batchId, reviewRefusal, cancellation}: LookRequest): Promise<BatchEvidence> {
+    private async probe(request: LookRequest): Promise<BatchEvidence> {
+        const {config, trigger, batchId, reviewRefusal, cancellation} = request;
         const read = () => this.options.evidence.read(batchId, config.tailBytes, reviewRefusal);
         if (trigger !== 'post-dispatch') return await read();
         for (let remaining = LAUNCH_PROBES - 1; ; remaining -= 1) {
             await this.options.pause(config.delaySec * 1000, cancellation);
             const seen = await read();
-            if (remaining === 0 || cancellation.aborted || !isUnsettled(this.judge(config, seen))) return seen;
+            if (remaining === 0 || cancellation.aborted || !isUnsettled(this.judge(request, seen))) return seen;
         }
     }
 
-    private judge({graceMin, sessionAlert}: WatchObserverConfig, evidence: BatchEvidence): ObserveFinding {
-        return judgeBatch(evidence, {now: this.options.clock.now(), graceMs: graceMin * 60_000, sessionAlert});
+    private judge({config: {graceMin, sessionAlert}, passAt}: LookRequest, evidence: BatchEvidence): ObserveFinding {
+        return judgeBatch(evidence, {now: this.options.clock.now(), graceMs: graceMin * 60_000, sessionAlert, passAt});
     }
 }
 

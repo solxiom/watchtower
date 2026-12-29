@@ -4,13 +4,14 @@
  * The worker is a script that prints what Codex printed in the MSP-01 incident.
  */
 import {spawnSync} from 'node:child_process';
-import {appendFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {WatchPreflight} from '../../src/foundation/task/index.js';
 import {StatusProjection} from '../../src/foundation/status/index.js';
 import {createWatchLaneObserver} from '../../src/foundation/task/watch/observe/watchObserveComposition.js';
 import type {WatchObservation} from '../../src/foundation/task/watch/observe/watchObserveContracts.js';
+import {durableEvent} from '../foundation/coordinatorQueue/support/queueFixtures.js';
 import {activateWatchIndex, createWatchLaneFixture, type WatchLaneFixture} from '../foundation/support/watchPreflightFixtures.js';
 
 const REFUSED = "The 'configured-model' model is not supported when using Codex with a ChatGPT account.";
@@ -41,12 +42,32 @@ class PrivateTmuxLane {
 
     /** The second session's name extends the first, which proves that the target is exact. */
     startWorker(text: string): void {
-        const config = readFileSync(join(this.fixture.laneDir, 'lane.config.env'), 'utf8');
-        const prefix = /^TMUX_PREFIX="?([a-z0-9-]+)"?$/mu.exec(config)?.[1] ?? '';
+        const prefix = this.prefix();
         for (const [name, pane] of [[`${prefix}-batch-MSP-01`, text], [`${prefix}-batch-MSP-010`, 'another worker']]) {
             const started = this.tmux('new-session', '-d', '-s', name, 'sh', '-c', 'printf "%s\\n" "$1"; exec sleep 60', 'worker', pane);
             expect(started.status).withContext(started.stderr).toBe(0);
         }
+    }
+
+    /** MSP-02 on 2026-12-29: a reviewer that rejected one handoff is still open when the next arrives. */
+    async leaveReviewer(): Promise<string> {
+        const {laneDir, runtimeCatalog} = this.fixture;
+        const {lane: {laneId}} = await new WatchPreflight({runtimeCatalog}).run({cwd: laneDir});
+        const session = `${this.prefix()}-review-MSP-01-reviewer`;
+        const journal = join(laneDir, 'state', 'worker-events.jsonl');
+        const first = existsSync(journal) ? readFileSync(journal, 'utf8').split('\n').filter(Boolean).length : 0;
+        for (const [index, [role, type]] of [['implementer', 'handoff'], ['reviewer', 'reject'], ['implementer', 'handoff']].entries()) {
+            appendFileSync(journal, `${JSON.stringify(durableEvent(first + index, type, {
+                laneId, payload: {role, batch: 'MSP-01', session: role === 'reviewer' ? session : 'worker'}
+            }))}\n`, {mode: 0o600});
+        }
+        expect(this.tmux('new-session', '-d', '-s', session, 'sh', '-c', 'echo "Review finished."; exec sleep 60').status).toBe(0);
+        return session;
+    }
+
+    private prefix(): string {
+        const config = readFileSync(join(this.fixture.laneDir, 'lane.config.env'), 'utf8');
+        return /^TMUX_PREFIX="?([a-z0-9-]+)"?$/mu.exec(config)?.[1] ?? '';
     }
 
     /** A scripted `claude` that stays open, found first by the login shell of this private home. */
@@ -70,7 +91,7 @@ class PrivateTmuxLane {
         const observer = createWatchLaneObserver(preflight, {path: `${this.bin}:/usr/bin:/bin`, home: this.fixture.fixture.root},
             async () => ({status: 'refused', reason: null}));
         const stop = observer.start({write: (line) => { lines.push(line); }});
-        observer.afterPass({inFlight: [], launched: 'MSP-01', reviews: []});
+        observer.afterPass({at: new Date().toISOString(), inFlight: [], launched: 'MSP-01', reviews: []});
         for (const until = Date.now() + DEADLINE_MS; lines.filter((line) => line.startsWith('WATCH_OBSERVE ')).length < 2 && Date.now() < until;) {
             await new Promise((resolve) => setTimeout(resolve, 50));
         }
@@ -99,8 +120,15 @@ describe('lane observer over a real tmux session', () => {
     it('is satisfied by an active worker on a real model', async () => {
         lane.configure('gpt-5.6-luna');
         lane.startWorker('• Working (3s • esc to interrupt)');
-        const record = await lane.observeLaunch();
-        expect([record.verdict, record.codes]).toEqual(['ok', []]);
+        expect(await lane.observeLaunch()).toEqual(jasmine.objectContaining({verdict: 'ok', codes: []}));
+    }, 60_000);
+
+    it('reports a handoff that only a finished reviewer session seems to cover, and leaves that session alone', async () => {
+        lane.configure('gpt-5.6-luna');
+        const session = await lane.leaveReviewer();
+        const {codes, recommendedOperatorSteps: [step]} = await lane.observeLaunch();
+        expect([codes, step]).toEqual([['LIFECYCLE_HANDOFF_NO_REVIEWER'], jasmine.stringContaining(`kill-session -t =${session}`)]);
+        expect(lane.tmux('has-session', '-t', `=${session}`).status).toBe(0);
     }, 60_000);
 
     it('keeps an attachable agent that outlives the watcher and that status lists', async () => {

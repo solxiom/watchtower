@@ -51,7 +51,7 @@ describe('WatchLaneObserver', () => {
     afterEach(async () => { await stop(); removeLaneDir(lane.laneDir); });
 
     async function pass(inFlight: readonly string[] | null, launched: string | null = null): Promise<void> {
-        observer.afterPass({inFlight, launched, reviews: []});
+        observer.afterPass({at: lane.clock.now().toISOString(), inFlight, launched, reviews: []});
         await settled();
     }
 
@@ -148,7 +148,7 @@ describe('WatchLaneObserver', () => {
     });
 
     it('writes nothing after it is stopped', async () => {
-        observer.afterPass({inFlight: [], launched: 'MSP-01', reviews: []});
+        observer.afterPass({at: lane.clock.now().toISOString(), inFlight: [], launched: 'MSP-01', reviews: []});
         await stop();
         await pass(['MSP-01']);
         expect(lane.lines).toEqual([]);
@@ -199,7 +199,7 @@ describe('the mechanical pass with an observer', () => {
         const observer = lane.observer();
         const stop = observer.start({write: (line) => { lane.lines.push(line); }});
         const before = readFileSync(join(lane.laneDir, 'coordinator', 'worker-routes.json'), 'utf8');
-        observer.afterPass({inFlight: ['MSP-01'], launched: null, reviews: []});
+        observer.afterPass({at: lane.clock.now().toISOString(), inFlight: ['MSP-01'], launched: null, reviews: []});
         await settled();
         await stop();
         expect(readdirSync(join(lane.laneDir, 'coordinator')).sort()).toEqual(['journal', 'reviewer-routes.json', 'worker-routes.json']);

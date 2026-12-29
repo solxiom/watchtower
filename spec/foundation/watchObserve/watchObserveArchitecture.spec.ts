@@ -42,7 +42,10 @@ describe('lane observer authority boundary', () => {
     });
 
     it('changes no worker session, and reaches its own only through the session adapter', () => {
-        for (const name of modules) expect(TMUX_MUTATION.test(source(name))).withContext(name).toBeFalse();
+        // One sentence tells the operator how to close a finished reviewer; nothing here runs it.
+        const advice = 'steps.push(`Close the finished reviewer session: tmux kill-session -t =${name}`)';
+        expect(source('observeFinding.ts').split(advice).length).toBe(2);
+        for (const name of modules) expect(TMUX_MUTATION.test(source(name).replace(advice, ''))).withContext(name).toBeFalse();
         expect(modules.filter((name) => source(name).includes('ObserverAgentSession'))).toEqual(['watchObserveComposition.ts']);
         const adapter = readFileSync(join(process.cwd(), 'src', 'foundation', 'runtime', 'tmuxPane', 'ObserverAgentSession.ts'), 'utf8');
         expect(adapter).not.toMatch(/kill-|respawn/u);

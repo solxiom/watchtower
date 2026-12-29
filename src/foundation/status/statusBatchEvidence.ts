@@ -5,6 +5,7 @@
  * `status` is an L3 read service, so it declares the port and never opens the
  * pack index or the effect journal itself; `lane/` owns the adapter.
  */
+import {createHash} from 'node:crypto';
 import type {EffectJournalRecord, EffectPhase} from '../../contracts/effects.js';
 import type {ReadySetParams} from '../../contracts/scheduling.js';
 import type {StatusLane} from './statusLaneTypes.js';
@@ -44,24 +45,37 @@ export function batchSessionName(prefix: string, batchId: string): string {
     return `${prefix}-batch-${batchId}`;
 }
 
-/** Independent reviewer tmux name (`<prefix>-review-<batchId>-<osUser>`). */
-export function reviewSessionName(prefix: string, batchId: string, osUser: string): string {
+/** Independent reviewer tmux name, one per handoff (`<prefix>-review-<batchId>-<osUser>-h<8 hex>`). */
+export function reviewSessionName(prefix: string, batchId: string, osUser: string, handoffEventId: string): string {
+    return `${unboundReviewSessionName(prefix, batchId, osUser)}-${reviewHandoffToken(handoffEventId)}`;
+}
+
+/** The name without a handoff, as older releases and operators create it. */
+export function unboundReviewSessionName(prefix: string, batchId: string, osUser: string): string {
     return `${prefix}-review-${batchId}-${osUser}`;
 }
+
+export function reviewHandoffToken(handoffEventId: string): string {
+    return `h${createHash('sha256').update(handoffEventId, 'utf8').digest('hex').slice(0, 8)}`;
+}
+
+/** An account name, then optionally the handoff. */
+const REVIEW_TAIL = /^-([a-z_][a-z0-9_-]*?)(?:-(h[a-f0-9]{8}))?$/u;
 
 /** Parses a live reviewer session when `batchId` is a known batch id set member. */
 export function parseReviewSession(
     prefix: string, sessionName: string, batchIds: ReadonlySet<string>
-): {readonly batchId: string; readonly osUser: string} | null {
+): {readonly batchId: string; readonly osUser: string; readonly handoffToken: string | null} | null {
     const head = `${prefix}-review-`;
     if (!sessionName.startsWith(head)) return null;
     const tail = sessionName.slice(head.length);
     for (const batchId of [...batchIds].sort((left, right) => right.length - left.length)) {
         if (!tail.startsWith(batchId)) continue;
         const rest = tail.slice(batchId.length);
-        if (rest.length === 0) return {batchId, osUser: ''};
+        if (rest.length === 0) return {batchId, osUser: '', handoffToken: null};
         if (!rest.startsWith('-')) continue;
-        return {batchId, osUser: rest.slice(1)};
+        const [, osUser, handoffToken = null] = REVIEW_TAIL.exec(rest) ?? [];
+        if (osUser !== undefined) return {batchId, osUser, handoffToken};
     }
     return null;
 }

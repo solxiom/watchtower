@@ -22,7 +22,7 @@ describe('dispatch-edge guardianship', () => {
     afterEach(async () => { await stop(); removeLaneDir(lane.laneDir); });
 
     async function pass(overrides: Partial<ObservedPass> = {}): Promise<void> {
-        observer.afterPass({inFlight: ['MSP-01'], launched: null, reviews: [], ...overrides});
+        observer.afterPass({at: lane.clock.now().toISOString(), inFlight: ['MSP-01'], launched: null, reviews: [], ...overrides});
         await settled();
     }
     const codes = () => lane.observations().at(-1)?.codes;

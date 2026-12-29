@@ -1,7 +1,7 @@
 import type {StatusBatchWorker} from '../../contracts/index.js';
 import {isGuarding, latestEdge, type DispatchEdge, type GuardedRole} from '../../contracts/watchDispatchEdges.js';
 import {isWorkerTargetName} from '../../contracts/workerRoutes.js';
-import {batchSessionName, parseReviewSession, type StatusBatchEvidence} from './statusBatchEvidence.js';
+import {batchSessionName, parseReviewSession, reviewHandoffToken, type StatusBatchEvidence} from './statusBatchEvidence.js';
 import type {StatusRolledBatch} from './StatusBatchRollup.js';
 
 export interface StatusBatchWorkersInput {
@@ -9,6 +9,8 @@ export interface StatusBatchWorkersInput {
     readonly rows: readonly StatusRolledBatch[];
     readonly evidence: StatusBatchEvidence;
     readonly edges: readonly DispatchEdge[];
+    /** The latest implementer handoff of each batch. */
+    readonly handoffs: ReadonlyMap<string, string>;
     /** Listed tmux sessions, or `null` when tmux could not be observed. */
     readonly sessionNames: readonly string[] | null;
 }
@@ -25,16 +27,17 @@ interface UnguardedWorker {
 
 /**
  * Lists managed per-batch tmux sessions: dispatch implementer (`<prefix>-batch-<id>`)
- * and independent reviewer (`<prefix>-review-<id>-<osUser>`) when live.
+ * and independent reviewer (`<prefix>-review-<id>-<osUser>[-h<8 hex>]`) when live.
+ * The reviewer of the batch's latest handoff comes before one left from an earlier handoff.
  */
 export class StatusBatchWorkers {
-    project({prefix, rows, evidence, edges, sessionNames}: StatusBatchWorkersInput): readonly StatusBatchWorker[] {
+    project({prefix, rows, evidence, edges, handoffs, sessionNames}: StatusBatchWorkersInput): readonly StatusBatchWorker[] {
         if (prefix === null) return [];
         const live = new Set(sessionNames ?? []);
         const implementers = this.implementers(prefix, rows, evidence, live, sessionNames);
         const batchIds = new Set(implementers.map(({batchId}) => batchId));
         for (const row of rows) batchIds.add(row.batchId);
-        const reviewers = this.reviewers(prefix, rows, evidence, live, sessionNames, batchIds);
+        const reviewers = this.reviewers(prefix, rows, evidence, live, sessionNames, batchIds, handoffs);
         return [...implementers, ...reviewers].map((worker) => ({...worker, ...guardFields(edges, worker)}));
     }
 
@@ -58,9 +61,14 @@ export class StatusBatchWorkers {
 
     private reviewers(
         prefix: string, rows: readonly StatusRolledBatch[], evidence: StatusBatchEvidence,
-        live: ReadonlySet<string>, sessionNames: readonly string[] | null, batchIds: ReadonlySet<string>
+        live: ReadonlySet<string>, sessionNames: readonly string[] | null, batchIds: ReadonlySet<string>,
+        handoffs: ReadonlyMap<string, string>
     ): readonly UnguardedWorker[] {
         if (sessionNames === null) return [];
+        const isCurrent = ({batchId, session}: UnguardedWorker): boolean => {
+            const handoff = handoffs.get(batchId);
+            return handoff !== undefined && session.endsWith(`-${reviewHandoffToken(handoff)}`);
+        };
         return [...live].flatMap((session) => {
             const parsed = parseReviewSession(prefix, session, batchIds);
             if (parsed === null || parsed.osUser.length === 0) return [];
@@ -71,7 +79,8 @@ export class StatusBatchWorkers {
                 dispatchPhase: null, osUser: parsed.osUser,
                 present: live.has(session) ? true : observable ? false : null
             }];
-        }).sort((left, right) => left.batchId.localeCompare(right.batchId) || left.session.localeCompare(right.session));
+        }).sort((left, right) => left.batchId.localeCompare(right.batchId)
+            || Number(isCurrent(right)) - Number(isCurrent(left)) || left.session.localeCompare(right.session));
     }
 }
 

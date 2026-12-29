@@ -72,7 +72,7 @@ export class ForegroundWatchMechanicalCycle implements WatchMechanicalCycle {
         return Object.freeze({
             at, poll, accepts: Object.freeze(accepts), ready, dispatch, failures: Object.freeze(failures),
             deferred: Object.freeze([...held ? [WATCHER_ACCEPT_DEFERRED] : [], ...waiting ? [WATCHER_DISPATCH_DEFERRED] : []]),
-            observe: this.observe(ready, dispatch, reviewLaunches ?? []),
+            observe: this.observe(at, ready, dispatch, reviewLaunches ?? []),
             observerSession: this.options.observer?.agentSession?.() ?? undefined,
             reviewLaunches: reviewLaunches ?? undefined
         });
@@ -83,11 +83,11 @@ export class ForegroundWatchMechanicalCycle implements WatchMechanicalCycle {
     }
 
     private observe(
-        ready: WatchReadySummary | null, dispatch: WatchDispatchReport | null, reviews: readonly WatchReviewLaunchReport[]
+        at: string, ready: WatchReadySummary | null, dispatch: WatchDispatchReport | null, reviews: readonly WatchReviewLaunchReport[]
     ): WatchObservePointer | undefined {
         try {
             return this.options.observer?.afterPass({
-                inFlight: ready?.inFlight ?? null, launched: dispatch?.status === 'dispatched' ? dispatch.batchId : null, reviews
+                at, inFlight: ready?.inFlight ?? null, launched: dispatch?.status === 'dispatched' ? dispatch.batchId : null, reviews
             }) ?? undefined;
         } catch {
             return undefined;

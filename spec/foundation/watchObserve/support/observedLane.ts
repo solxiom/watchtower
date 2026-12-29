@@ -25,7 +25,7 @@ import {writeObserverState} from '../../../../src/foundation/task/watch/observe/
 import {WATCH_ATTENTION_PATH, type EscalationOutcome, type WatchAttention} from '../../../../src/foundation/task/watch/observe/watchAttentionContracts.js';
 import {WatchLaneObserver} from '../../../../src/foundation/task/watch/observe/WatchLaneObserver.js';
 import type {WatchObservation} from '../../../../src/foundation/task/watch/observe/watchObserveContracts.js';
-import {readLaunchedHandoff} from '../../../../src/foundation/task/watch/review/reviewLaunchState.js';
+import {readLaunchedHandoff, recordLaunchedHandoff} from '../../../../src/foundation/task/watch/review/reviewLaunchState.js';
 import {LANE_ID, NOW, durableEvent, makeLaneDir, planFor} from '../../coordinatorQueue/support/queueFixtures.js';
 
 export const SESSION = 'msp-batch-MSP-01';
@@ -80,23 +80,23 @@ export class ObservedLane {
         }
     }
 
-    worker(role: 'implementer' | 'reviewer', type: string): string {
-        const event = durableEvent(this.sequence++, type, {at: this.clock.now().toISOString(), payload: {role, batch: 'MSP-01', session: SESSION}});
+    worker(role: 'implementer' | 'reviewer', type: string, session = role === 'reviewer' ? REVIEW_SESSION : SESSION): string {
+        const event = durableEvent(this.sequence++, type, {at: this.clock.now().toISOString(), payload: {role, batch: 'MSP-01', session}});
         mkdirSync(join(this.laneDir, 'state'), {recursive: true});
         appendFileSync(join(this.laneDir, 'state', 'worker-events.jsonl'), `${JSON.stringify(event)}\n`);
         return event.eventId;
     }
 
     /** What the review-launch stage records after it started a reviewer. */
-    reviewerLaunched(handoffEventId: string): void {
-        this.write('state/review-auto-launch.json', JSON.stringify({schemaVersion: 1, byBatch: {'MSP-01': handoffEventId}}));
+    reviewerLaunched(handoffEventId: string, session = REVIEW_SESSION): void {
+        recordLaunchedHandoff(this.laneDir, 'MSP-01', handoffEventId, session);
     }
 
     looks(): BatchLooks {
         const {laneDir} = this;
         return new BatchLooks({
             evidence: new ObserveEvidenceReader({
-                laneDir, laneSlug: 'demo', tmuxPrefix: () => 'msp', governance: this.governance, ...this.tmux(),
+                laneDir, laneId: LANE_ID, laneSlug: 'demo', tmuxPrefix: () => 'msp', governance: this.governance, ...this.tmux(),
                 edge: (batchId, role, causationId) => this.ledger().find(batchId, role, causationId)
             }),
             model: new ObserveModelReader({ask: async ({input}) => { this.questions.push(input); return this.answer; }}),
@@ -157,7 +157,7 @@ export class ObservedLane {
     private ledger(): DispatchEdgeLedger {
         return new DispatchEdgeLedger({
             laneDir: this.laneDir, laneId: LANE_ID, clock: this.clock, governance: this.governance,
-            target: (role, batchId) => downstreamTarget(this.laneDir, 'msp', role, batchId),
+            target: (role, batchId, causationId) => downstreamTarget(this.laneDir, 'msp', role, batchId, causationId),
             reviewedHandoff: (batchId) => readLaunchedHandoff(this.laneDir, batchId)
         });
     }

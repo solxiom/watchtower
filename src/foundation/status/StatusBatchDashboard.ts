@@ -29,7 +29,7 @@ export class StatusBatchDashboard {
         const {lane, prefix, declaredBatch, events, sessionNames, edges} = input;
         const evidence = await this.source.read(lane);
         const {rows, progress, views} = this.rollup.project({laneId: lane.laneId, evidence, events, declaredBatch});
-        const batchWorkers = this.workers.project({prefix, rows, evidence, edges, sessionNames});
+        const batchWorkers = this.workers.project({prefix, rows, evidence, edges, sessionNames, handoffs: latestHandoffs(lane.laneId, events)});
         const activeBatch = this.active.project(rows, declaredBatch, batchWorkers);
         if (evidence.graph === null) warnings.push('PACK_INDEX_UNAVAILABLE');
         if (evidence.effects === null) warnings.push('EFFECT_JOURNAL_UNAVAILABLE');
@@ -40,6 +40,11 @@ export class StatusBatchDashboard {
         if (activeBatch?.phase === 'dispatched' && activeBatch.workerPresent === false) warnings.push('WORKER_SESSION_MISSING');
         return {batchProgress: progress, activeBatch, batchWorkers, batches: views};
     }
+}
+
+function latestHandoffs(laneId: string, events: readonly WorkerEventRecord[]): ReadonlyMap<string, string> {
+    return new Map(events.flatMap(({laneId: owner, type, eventId, payload: {role, batch}}) =>
+        owner === laneId && type === 'handoff' && role === 'implementer' && typeof batch === 'string' ? [[batch, eventId] as const] : []));
 }
 
 function hasUnresolvedLaunch({phase, launch}: StatusRolledBatch): boolean {

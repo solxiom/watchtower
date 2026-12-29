@@ -18,19 +18,27 @@ const SUMMARY: Readonly<Partial<Record<ObserveRuleCode, string>>> = {
 export function ruleFinding(
     evidence: BatchEvidence, verdict: ObserveVerdict, codes: readonly ObserveRuleCode[], otherwise: string
 ): ObserveFinding {
-    const said = codes.map((code) => SUMMARY[code]).filter(Boolean).join('; ');
+    const {settled, unsettled} = evidence.otherReviewers;
+    const said = [...codes.map((code) => SUMMARY[code]), ...!codes.includes('LIFECYCLE_HANDOFF_NO_REVIEWER') ? [] : [
+        ...settled.map((name) => `${name} already answered an earlier handoff`),
+        ...unsettled.map((name) => `${name} was not launched for this handoff`)
+    ]].filter(Boolean).join('; ');
     return {
         verdict, codes, summary: `${evidence.batchId}: ${said === '' ? otherwise : said}.`,
         recommendedOperatorSteps: verdict === 'ok' ? [] : operatorSteps(evidence, codes)
     };
 }
 
-function operatorSteps({laneSlug, batchId, session, role, tmux}: BatchEvidence, codes: readonly ObserveRuleCode[]): readonly string[] {
+function operatorSteps({laneSlug, batchId, session, role, tmux, otherReviewers}: BatchEvidence, codes: readonly ObserveRuleCode[]): readonly string[] {
     const steps: string[] = [];
     if (tmux.state === 'captured' && session !== null) steps.push(`Look at the worker: tmux attach -t =${session}`);
     if (tmux.state === 'unreadable') steps.push('Run tmux list-sessions as the watching account and make tmux answer.');
     if (codes.includes('PANE_UNSUPPORTED_MODEL')) steps.push('Select a supported model in the worker interface, then let it continue.');
     if (codes.includes('LIFECYCLE_HANDOFF_NO_REVIEWER')) {
+        for (const name of otherReviewers.settled) steps.push(`Close the finished reviewer session: tmux kill-session -t =${name}`);
+        for (const name of otherReviewers.unsettled) {
+            steps.push(`Look at tmux attach -t =${name}. No reviewer is launched while it exists; close it unless it reviews this handoff.`);
+        }
         steps.push('Read reviewLaunches in WATCH_TICK, correct coordinator/reviewer-routes.json, and see WATCH_OBSERVER_REMEDY_REVIEW_RETRY.');
     }
     if (role === 'implementer' && (codes.some((code) => code.startsWith('ROUTE_')) || codes.includes('PANE_UNSUPPORTED_MODEL'))) {
