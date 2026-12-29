@@ -19,6 +19,12 @@ export interface RuntimeProcessRequest {
     readonly killSignal: NodeJS.Signals;
     /** Start the child in a new session. A terminal's Ctrl-C then reaches it only through `cancellation`. */
     readonly withoutTerminal?: boolean;
+    /**
+     * Return only when nothing the child started is alive, whether it succeeded, failed, or was
+     * cancelled. Rejects with a `ProcessContainmentError` when that cannot be proved, and starts
+     * nothing (`unavailable`) on a host that cannot contain it.
+     */
+    readonly contained?: boolean;
     readonly onStdoutLine?: (line: string) => void;
 }
 
@@ -35,6 +41,8 @@ export interface RuntimeProcessOutcome {
     readonly signal: NodeJS.Signals | null;
     readonly stdout: string;
     readonly stderr: string;
+    /** For a contained run, once it is proved that no process of it is left. */
+    readonly ended?: true;
 }
 
 export interface RuntimeProcessInvoker {

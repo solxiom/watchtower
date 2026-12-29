@@ -17,8 +17,8 @@
  */
 import {join} from 'node:path';
 import {
-    EffectExecutionError, EFFECT_PHASE_EVENT_TYPES,
-    type EffectJournalRecord, type EffectPhase, type EffectPlan
+    EffectExecutionError, EFFECT_PHASE_EVENT_TYPES, isLaunchProfile,
+    type EffectJournalRecord, type EffectPhase, type EffectPlan, type LaunchProfile
 } from '../../contracts/effects.js';
 import {isJsonObject} from '../schemaComposition/jsonCanonicalizer.js';
 import {canonicalBytes} from './effectCanonicalBytes.js';
@@ -93,7 +93,7 @@ export function findLatestPhase(read: JournalRead, idempotencyKey: string): Effe
  */
 export function appendEffectPhase(
     laneDir: string, plan: EffectPlan, phase: EffectPhase, outcome: string,
-    sequence: number, deps: {files: EffectFileSystem; clock: EffectClock; ids: EffectIdFactory}
+    sequence: number, deps: {files: EffectFileSystem; clock: EffectClock; ids: EffectIdFactory}, evidence: {readonly ended?: true} = {}
 ): EffectJournalRecord {
     const record: EffectJournalRecord = Object.freeze({
         schemaVersion: 1 as const,
@@ -108,7 +108,8 @@ export function appendEffectPhase(
         policyVersion: plan.policyVersion,
         payload: Object.freeze({
             phase, effect: plan.effect, actionId: plan.actionId, idempotencyKey: plan.idempotencyKey,
-            preconditionDigest: plan.preconditionDigest, targetIds: Object.freeze([...plan.targetIds]), outcome
+            preconditionDigest: plan.preconditionDigest, targetIds: Object.freeze([...plan.targetIds]), outcome,
+            ...evidence.ended === true ? {ended: true as const} : {}, ...launchOf(plan)
         })
     });
     const path = effectJournalPath(laneDir);
@@ -120,6 +121,14 @@ export function appendEffectPhase(
             `The ${phase} journal record could not be durably appended: ${(error as Error).message}`);
     }
     return record;
+}
+
+/** Every phase carries it, so an attempt that never settled still says which account it used. */
+function launchOf({effect, parameters}: EffectPlan): {readonly launch: LaunchProfile} | Record<string, never> {
+    if (effect !== 'dispatch-batch') return {};
+    const {session, osUser, cliAdapterId, model, effort} = parameters;
+    const launch = {session, osUser, cliAdapterId, model, effort};
+    return isLaunchProfile(launch) ? {launch: Object.freeze(launch)} : {};
 }
 
 function parseRecord(line: string, index: number, path: string): EffectJournalRecord {

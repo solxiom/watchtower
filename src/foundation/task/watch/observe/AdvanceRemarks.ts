@@ -11,7 +11,7 @@ import type {ObserveFinding, ObservedPass, WatchObservation} from './watchObserv
 
 export interface AdvanceRemarksOptions {
     readonly laneSlug: string;
-    readonly recorder: Pick<ObservationRecorder, 'record'>;
+    readonly recorder: Pick<ObservationRecorder, 'recordDurably'>;
     readonly automation: Pick<ObserverAutomation, 'advanced' | 'settleAdvance'>;
 }
 
@@ -28,13 +28,16 @@ const SUMMARY: Readonly<Record<AdvanceCode, string>> = {
     LIFECYCLE_ADVANCE_ROUTE_UNPLANNED: 'the batch is ready, and no usable route is planned for it',
     LIFECYCLE_ADVANCE_PACK_DRIFT: 'the batch is ready, and the pack or its sources changed since they were accepted',
     LIFECYCLE_ADVANCE_PUBLISH_STUCK: 'accepted commits are still not published',
+    LIFECYCLE_ADVANCE_PUBLISH_UNKNOWN: 'the record of unpublished commits cannot be read, so nothing proves that all are published',
     LIFECYCLE_ADVANCE_READY_NO_DISPATCH: 'the batch is authorized, and its dispatch was refused',
     WATCH_PUBLISH_INTERACTIVE_BLOCKED: 'the push needs a credential that only a person can give',
     LIFECYCLE_ADVANCE_OK: 'the lane advanced and dispatched the batch'
 };
 
 export class AdvanceRemarks {
+    /** The problem that was recorded, and the one the operator was told; they differ while the report cannot be written. */
     private last: string | null = null;
+    private told: string | null = null;
 
     constructor(private readonly options: AdvanceRemarksOptions) {}
 
@@ -43,16 +46,18 @@ export class AdvanceRemarks {
         const codes = advance?.codes ?? [];
         if (advance === undefined || advance === null || codes.length === 0) {
             this.last = null;
+            this.told = null;
             this.options.automation.settleAdvance();
             return [];
         }
         const batchId = codes.some((code) => !isPublicationCode(code)) ? advance.batchId : advance.publication?.batchId ?? null;
         const problem = JSON.stringify([batchId, codes, advance.reason]);
         if (problem === this.last) return [];
-        this.last = problem;
         const finding = findingOf(this.options.laneSlug, batchId, advance);
-        const record = this.options.recorder.record(sink, 'advance', batchId, {finding, layer: 'rules', evidence: null});
-        await this.options.automation.advanced(sink, config, record);
+        const {record, durable} = this.options.recorder.recordDurably(sink, 'advance', batchId, {finding, layer: 'rules', evidence: null});
+        if (this.told !== problem) await this.options.automation.advanced(sink, config, record);
+        this.told = problem;
+        if (durable) this.last = problem;
         return [record];
     }
 }
@@ -80,7 +85,9 @@ function steps(code: AdvanceCode, lane: string): readonly string[] {
         case 'LIFECYCLE_ADVANCE_READY_NO_DISPATCH': return ['Read dispatch in WATCH_TICK and resolve its reason.'];
         case 'WATCH_PUBLISH_INTERACTIVE_BLOCKED':
             return ['Load the key into the ssh-agent whose SSH_AUTH_SOCK wt watch was started with (ssh-add), or push the branch yourself.'];
+        case 'LIFECYCLE_ADVANCE_PUBLISH_UNKNOWN':
+            return ['Inspect coordinator/journal/coordinator-events.jsonl, and compare the accepted branches with their remotes.'];
         case 'LIFECYCLE_ADVANCE_PUBLISH_STUCK':
-            return ['Push the accepted branch from its checkout. Check that git push works there without asking for anything.'];
+            return ['If the reason is WATCH_PUBLISH_PROCESS_LEFT, first end what is left of the earlier push.', 'Push the accepted branch from its checkout. Check that git push works there without asking for anything.'];
     }
 }

@@ -23,8 +23,8 @@ describe('non-interactive publication', () => {
             {nonInteractive: () => true, sshAuthSock: '/run/agent'});
         await runner.run(push());
         await runner.run({...push(), actionId: 'effect.dispatch-batch'});
-        expect(seen.map(({context, withoutTerminal, cancellation}) => [context.baseEnvironment.sshAuthSock, withoutTerminal, cancellation !== undefined]))
-            .toEqual([['/run/agent', true, true], [undefined, undefined, false]]);
+        expect(seen.map(({context, withoutTerminal, contained, cancellation}) => [context.baseEnvironment.sshAuthSock, withoutTerminal, contained, cancellation !== undefined]))
+            .toEqual([['/run/agent', true, true, true], [undefined, undefined, undefined, false]]);
         expect(runner.cause('repo')).toBe('WATCH_PUBLISH_INTERACTIVE_BLOCKED');
     });
 

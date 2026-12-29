@@ -38,10 +38,7 @@ export class AttentionNotifier {
     async notify(sink: WatchSink, mode: WatchObserverNotify, observation: WatchObservation, edge: DispatchEdge | null): Promise<void> {
         const problem = problemKey(observation);
         if (mode === 'off') return;
-        if (!isRequest(observation)) {
-            if (this.reported.get(observation.batchId) === problem) return;
-            this.reported.set(observation.batchId, problem);
-        }
+        if (!isRequest(observation) && this.reported.get(observation.batchId) === problem) return;
         const {laneId, batchId, observationId, session, codes, summary, recommendedOperatorSteps, workerSignal} = observation;
         const subject = () => ({
             schemaVersion: 1 as const, attentionId: this.options.ids.nextAttentionId(), at: this.options.clock.now().toISOString(),
@@ -51,6 +48,7 @@ export class AttentionNotifier {
         if (mode !== 'escalate') {
             this.emit(sink, {...subject(), event: 'attention', observationId, session, codes, summary, recommendedOperatorSteps, notifyChannel: null});
         }
+        if (!isRequest(observation)) this.reported.set(observation.batchId, problem);
         if (mode === 'log' || this.escalated.has(problem)) return;
         this.escalated.add(problem);
         const reasonText = escalationReason(observation);

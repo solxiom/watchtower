@@ -168,11 +168,11 @@ describe('dispatch-edge guardianship', () => {
         it('types nothing into a dialog and delivers the card afterwards', async () => {
             await pass();
             lane.worker('implementer', 'handoff');
-            lane.panes = ['Do you trust the files in this folder?'];
+            lane.agentReady = false;
             lane.settings.WATCH_OBSERVER_BLOCKED_GRACE_MIN = '0';
             await pass();
             expect(lane.sent).toEqual([]);
-            lane.panes = ['> '];
+            lane.agentReady = true;
             await pass();
             expect(lane.sent.length).toBe(1);
         });

@@ -18,11 +18,15 @@ import type {ReadySetParams} from '../../../contracts/scheduling.js';
 import {IndexStore} from '../../index/index.js';
 import {buildLaneFilePath} from '../../paths/index.js';
 import {classifyReadySet, computeReadySet} from '../../scheduling/index.js';
+import {WatchDispatchRefusal} from './dispatch/watchDispatchContracts.js';
 import {dispatchedBatches} from './dispatch/watchDispatchState.js';
 import {UNEVALUATED_READY_GATES, type WatchReadySummary} from './watchMechanicalContracts.js';
 import {verifiedAcceptedTargets} from './watchJournalReaders.js';
 
 export type PackGraph = Pick<ReadySetParams, 'batchIndex' | 'dependencies' | 'repositoryClaims'>;
+
+/** The ready set as the lane's journals prove it at the moment of the call. */
+export type ReadySetReader = () => WatchReadySummary;
 
 export interface WatchPackIdentity {
     readonly laneId: string;
@@ -37,9 +41,22 @@ export class WatchReadySetProjection {
     constructor(private readonly pack: WatchPackIdentity) {}
 
     async project(): Promise<WatchReadySummary> {
-        this.graph ??= await readPackGraph(this.pack);
-        return summarizeReadySet(this.graph, this.pack);
+        return (await this.open())();
     }
+
+    /** Loads the immutable graph now, so that the journals can be judged again under a lock without waiting. */
+    async open(): Promise<ReadySetReader> {
+        const graph = this.graph ??= await readPackGraph(this.pack);
+        return () => summarizeReadySet(graph, this.pack);
+    }
+}
+
+/** A choice made without a person stands only while the batch is still the one candidate. */
+export function requireUniqueCandidate(batchId: string, read: ReadySetReader): void {
+    const {classification, candidateBatchIds} = read();
+    if (classification === 'unique' && candidateBatchIds.length === 1 && candidateBatchIds[0] === batchId) return;
+    throw new WatchDispatchRefusal('WATCH_DISPATCH_READY_SET_CHANGED',
+        `The ready set is now ${classification} [${candidateBatchIds.join(', ')}], so ${batchId} is no longer the one candidate.`);
 }
 
 /** The ready set of one pack graph against what the lane's effect journal proves now. */

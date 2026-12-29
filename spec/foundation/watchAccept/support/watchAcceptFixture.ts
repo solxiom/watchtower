@@ -19,6 +19,7 @@ import type {DispatchPack} from '../../../../src/foundation/task/watch/dispatch/
 import {isPublishCommitsInput, isRecordAcceptanceInput} from '../../../../runtime-nvb/handlers/gitAcceptance/gitAcceptanceTaskContracts.js';
 import {RUNTIME_TARGET, countingIds, fixedClock} from '../../effect/support/effectFixtures.js';
 import {bindingFor, resolverFor} from '../../gitAcceptance/support/gitAcceptanceFixtures.js';
+import {appendPhase, planFor} from '../../coordinatorQueue/support/queueFixtures.js';
 import {DispatchLane, LANE} from '../../watchDispatch/support/watchDispatchFixture.js';
 
 export interface AppendedEvent {
@@ -33,7 +34,12 @@ class GitTaskRunner {
     readonly invocations: LaneTaskInvocation[] = [];
     recordFails = false;
 
+    /** Like the real adapter, it says of a contained run that it ended. */
     async run(invocation: LaneTaskInvocation): Promise<LaneTaskRunResult> {
+        return {...this.perform(invocation), ...invocation.contained === true ? {ended: true as const} : {}};
+    }
+
+    private perform(invocation: LaneTaskInvocation): LaneTaskRunResult {
         this.invocations.push(invocation);
         const {targetId, sha, ref, remote} = invocation.input as Record<string, string>;
         const publishes = invocation.actionId === 'git.publish-commits';
@@ -148,6 +154,16 @@ export class AcceptLane {
     }
 
     apply(candidate: TriggerCandidate) { return this.applier().apply(candidate, this.context); }
+
+    /** Journals a verified launch of a reviewer or implementer of B1. */
+    launched(reviews: boolean, session: string, osUser: string): void {
+        for (const phase of ['prepared', 'attempted', 'verified'] as const) {
+            appendPhase(this.laneDir, {
+                ...planFor(session), laneId: LANE, effect: 'dispatch-batch', targetIds: ['B1'], policyVersion: reviews ? 'watch-auto-review-v1' : 'shipping-v1',
+                parameters: {session, osUser, cliAdapterId: 'codex-cli', model: 'm', effort: 'low'}
+            }, phase, this.journal().length, `${session}-${phase}`);
+        }
+    }
 
     /** `effect:phase` of every journaled record, in order. */
     journal(): readonly string[] {

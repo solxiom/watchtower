@@ -21,12 +21,22 @@ export interface Look {
     readonly signal?: {readonly record: WorkerAgentSignalRecordV1; readonly tmux: SessionEvidence | null};
 }
 
+export interface RecordedObservation {
+    readonly record: WatchObservation;
+    readonly durable: boolean;
+}
+
 export class ObservationRecorder {
     constructor(private readonly options: ObservationRecorderOptions) {}
 
     record(sink: WatchSink, trigger: ObserveTrigger, batchId: string | null, look: Look): WatchObservation {
+        return this.recordDurably(sink, trigger, batchId, look).record;
+    }
+
+    /** `durable: false` means the record exists only on the terminal, so nothing may be settled with it. */
+    recordDurably(sink: WatchSink, trigger: ObserveTrigger, batchId: string | null, look: Look): RecordedObservation {
         const written = this.append(this.stamp(trigger, batchId, look));
-        sink.write(renderWatchObservation(written));
+        sink.write(renderWatchObservation(written.record));
         return written;
     }
 
@@ -45,12 +55,12 @@ export class ObservationRecorder {
     }
 
     /** A report that cannot be written still reaches the terminal, and says so. */
-    private append(record: WatchObservation): WatchObservation {
+    private append(record: WatchObservation): RecordedObservation {
         try {
             this.options.append(record);
-            return record;
+            return {record, durable: true};
         } catch {
-            return {...record, codes: [...record.codes, 'OBSERVE_JOURNAL_FAILED']};
+            return {record: {...record, codes: [...record.codes, 'OBSERVE_JOURNAL_FAILED']}, durable: false};
         }
     }
 }

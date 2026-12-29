@@ -1,5 +1,5 @@
 import {isWorkerRoute, type WorkerRoute} from '../../../../contracts/workerRoutes.js';
-import {hasDuplicateJsonObjectKey} from '../../../schemaComposition/jsonDuplicateKeyDetector.js';
+import {hasDuplicateJsonObjectKey} from '../../../schemaComposition/index.js';
 import {readOwnedLaneFile} from '../dispatch/ownedLaneFile.js';
 
 export const REVIEWER_ROUTES_PATH = 'coordinator/reviewer-routes.json';

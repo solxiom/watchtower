@@ -22,9 +22,15 @@ const NEEDS_PERSON: Readonly<Partial<Record<WorkerSignalReason, ObserveRuleCode>
 const OUTCOME_REASONS: readonly WorkerSignalReason[] = ['outcome-ready', 'review-done', 'handoff-pending'];
 const MAX_SUMMARY = 1_000;
 
-/** Whether the lane's journal still lacks the event this signal announced. */
+export function announcesOutcome({reason}: WorkerAgentSignalRecordV1): boolean {
+    return OUTCOME_REASONS.includes(reason);
+}
+
+/** Whether the lane's journal still lacks the event this signal announced. An old signal says nothing about a later round. */
 export function owesOutcome(signal: WorkerAgentSignalRecordV1, {implementer, reviewer}: BatchGovernance): boolean {
-    if (!OUTCOME_REASONS.includes(signal.reason)) return false;
+    if (!announcesOutcome(signal)) return false;
+    const later = implementer !== null && Date.parse(implementer.at) > Date.parse(signal.emittedAt);
+    if (later) return false;
     // A reviewer answers a handoff. Without one there is nothing to accept or reject.
     if (signal.role === 'reviewer') return implementer?.type === 'handoff' && (reviewer === null || reviewer.type === 'blocked');
     return signal.role === 'implementer' && (implementer?.type !== 'handoff' || reviewer?.type === 'reject');

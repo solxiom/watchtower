@@ -5,6 +5,7 @@
  */
 import {appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
+import type {ObserverAgentSession} from '../../../../src/foundation/runtime/index.js';
 import {foldDispatchEdges, DISPATCH_EDGES_PATH, type DispatchEdge} from '../../../../src/contracts/watchDispatchEdges.js';
 import {parseWatchObserverConfig} from '../../../../src/foundation/parsing/index.js';
 import {appendEffectPhase} from '../../../../src/foundation/effect/effectJournal.js';
@@ -22,7 +23,9 @@ import {ObserveModelReader} from '../../../../src/foundation/task/watch/observe/
 import {ObserverAgent} from '../../../../src/foundation/task/watch/observe/ObserverAgent.js';
 import {ObserverAutomation} from '../../../../src/foundation/task/watch/observe/ObserverAutomation.js';
 import {appendObservation} from '../../../../src/foundation/task/watch/observe/observeJournal.js';
-import {writeObserverState} from '../../../../src/foundation/task/watch/observe/observerStateFile.js';
+import {SignalOutbox, signalLine} from '../../../../src/foundation/task/watch/observe/SignalOutbox.js';
+import {OutcomeObligations} from '../../../../src/foundation/task/watch/observe/OutcomeObligations.js';
+import {outcomeReminderStore, signalOutboxStore, writeObserverState} from '../../../../src/foundation/task/watch/observe/observerStateFile.js';
 import {WATCH_ATTENTION_PATH, type EscalationOutcome, type WatchAttention} from '../../../../src/foundation/task/watch/observe/watchAttentionContracts.js';
 import {WatchLaneObserver} from '../../../../src/foundation/task/watch/observe/WatchLaneObserver.js';
 import type {WatchObservation} from '../../../../src/foundation/task/watch/observe/watchObserveContracts.js';
@@ -53,6 +56,16 @@ export class ObservedLane {
     sessions: readonly string[] | null = [SESSION];
     answer: string | null = ANSWER;
     escalation: EscalationOutcome = {status: 'refused', reason: 'COORDINATOR_MUTATION_AUTHORIZATION_UNAVAILABLE'};
+    /** Whether the observer agent's input is free; a draft or a dialog blocks it. */
+    agentReady = true;
+    /** How long a card its window can show. */
+    room = 1_200;
+    /** Takes the place of the scripted session below. */
+    terminal: ObserverAgentSession | null = null;
+    /** The file that counts missing outcomes refuses every write. */
+    remindersFail = false;
+    /** The observation journal refuses every line. */
+    appendFails = false;
     startWorks = true;
     stale = false;
     private minutes = 0;
@@ -60,12 +73,20 @@ export class ObservedLane {
 
     readonly clock = {now: (): Date => new Date(Date.parse(NOW) + this.minutes * 60_000)};
 
+    private gate: Promise<void> = Promise.resolve();
+    release: () => void = () => undefined;
+
+    /** Every tmux listing waits until `release`. */
+    hold(): void { this.gate = new Promise((resolve) => { this.release = resolve; }); }
+
     advance(minutes: number): void { this.minutes += minutes; }
 
     write(path: string, content: string): void {
         mkdirSync(dirname(join(this.laneDir, path)), {recursive: true});
         writeFileSync(join(this.laneDir, path), content, {mode: 0o600});
     }
+
+    readText(path: string): string { return readFileSync(join(this.laneDir, path), 'utf8'); }
 
     route(model: string): void {
         for (const [path, osUser] of [['worker-routes', 'worker'], ['reviewer-routes', 'reviewer']]) {
@@ -110,7 +131,16 @@ export class ObservedLane {
         });
     }
 
-    automation(): ObserverAutomation {
+    private obligations(): OutcomeObligations {
+        return new OutcomeObligations({settled: () => this.inbox().settled(), governance: this.governance, store: {
+            ...outcomeReminderStore(this.laneDir), save: (reminders) => {
+                if (this.remindersFail) throw new Error('disk full');
+                outcomeReminderStore(this.laneDir).save(reminders);
+            }
+        }});
+    }
+
+    automation(obligations = this.obligations()): ObserverAutomation {
         const {laneDir, clock} = this;
         let id = 0;
         return new ObserverAutomation({
@@ -121,14 +151,22 @@ export class ObservedLane {
                 ids: {nextAttentionId: () => `att-${++id}`},
                 escalate: async (reason) => { this.escalations.push(reason); return this.escalation; }
             }),
-            agent: new ObserverAgent({clock, ...this.tmux(), terminal: {
+            agent: new ObserverAgent({clock, ...this.tmux(), terminal: this.terminal ?? {
                 start: async ({session, state}) => {
                     this.started.push(state);
                     if (this.startWorks) this.sessions = [...this.sessions ?? [], session];
                     return this.startWorks;
                 },
-                send: async (_session, line) => { this.sent.push(line); return true; }
+                room: async () => this.agentReady ? this.room : 0,
+                send: async (_address, line, permitted) => {
+                    if (!this.agentReady) return 'refused';
+                    if (!permitted()) return 'withdrawn';
+                    this.sent.push(line);
+                    return 'submitted';
+                }
             }}),
+            outbox: new SignalOutbox(signalOutboxStore(laneDir, () => this.inbox().settled())),
+            unrecorded: () => obligations.unrecorded().map(signalLine),
             agentTarget: ({agent, model}) => agent && model !== null ? {session: AGENT_SESSION, osUser: 'kavan', model} : null
         });
     }
@@ -136,15 +174,19 @@ export class ObservedLane {
     observer(): WatchLaneObserver {
         let id = 0;
         const looks = this.looks();
-        const automation = this.automation();
+        const obligations = this.obligations();
+        const automation = this.automation(obligations);
         const recorder = new ObservationRecorder({
-            laneId: LANE_ID, append: (observation) => { appendObservation(this.laneDir, observation); },
+            laneId: LANE_ID, append: (observation) => {
+                if (this.appendFails) throw new Error('disk full');
+                appendObservation(this.laneDir, observation);
+            },
             clock: this.clock, ids: {nextObservationId: () => `obs-${++id}`}
         });
         return new WatchLaneObserver({
             config: () => parseWatchObserverConfig(this.settings), looks, automation, recorder,
             signals: new WorkerSignalRound({
-                inbox: this.inbox(), governance: this.governance, recorder, automation,
+                inbox: this.inbox(), recorder, automation, obligations,
                 looks: new WorkerSignalLooks({batches: looks, ...this.tmux()})
             }),
             advances: new AdvanceRemarks({laneSlug: 'demo', recorder, automation}),
@@ -177,7 +219,7 @@ export class ObservedLane {
 
     private tmux() {
         return {
-            sessions: {listSessionNames: async () => { if (this.sessions === null) throw new Error('no server'); return this.sessions; }},
+            sessions: {listSessionNames: async () => { await this.gate; if (this.sessions === null) throw new Error('no server'); return this.sessions; }},
             panes: {captureVisiblePane: async () => this.panes.length > 1 ? this.panes.shift()! : this.panes[0]}
         };
     }

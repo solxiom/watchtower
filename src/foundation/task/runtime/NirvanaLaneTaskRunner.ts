@@ -98,11 +98,12 @@ export class NirvanaLaneTaskRunner implements LaneTaskRunner {
             target,
             taskId: binding.taskId,
             workingDirectory: access.workingDirectory,
-            environment: buildRuntimeEnvironment(context),
+            environment: buildRuntimeEnvironment(context, invocation.actionId),
             requestArgument,
             invocationEnvelope: envelope,
             cancellation: invocation.cancellation,
             withoutTerminal: invocation.withoutTerminal === true,
+            contained: invocation.contained === true,
             onStdoutLine: (line) => reader.acceptLine(line)
         }));
         return interpretOutcome({actionId: invocation.actionId, binding, resultValidator, outcome, reader});

@@ -12,8 +12,8 @@ describe('REL-04 release gate documentation consistency', function () {
     it('keeps package and nira version markers aligned', function () {
         const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as {version?: string};
         const nira = readFileSync(join(process.cwd(), 'nira.json'), 'utf8');
-        expect(pkg.version).toBe('0.1.7');
-        expect(nira).toContain("version: '0.1.7'");
+        expect(pkg.version).toBe('0.1.8');
+        expect(nira).toContain("version: '0.1.8'");
         expect(nira).toContain("version: '1.0.0-alpha'");
     });
 
@@ -72,7 +72,7 @@ describe('REL-04 release gate documentation consistency', function () {
         const releaseNotes = readFileSync(RELEASE_NOTES, 'utf8');
         const quickStart = readFileSync(QUICK_START, 'utf8');
         const readme = readFileSync(README, 'utf8');
-        expect(releaseNotes).toContain('0.1.7');
+        expect(releaseNotes).toContain('0.1.8');
         expect(quickStart).toContain('wt init');
         expect(readme).toContain('docs/operator-quick-start.md');
         expect(readme).toContain('docs/release-notes/v1.0.0.md');

@@ -3,7 +3,7 @@
  * capsule parser, `ProposalValidator`, and `EffectExecutor` all run; only the
  * lane-pinned runtime process is a double.
  */
-import {appendFileSync, readdirSync, rmSync, symlinkSync} from 'node:fs';
+import {chmodSync, appendFileSync, readdirSync, rmSync, symlinkSync} from 'node:fs';
 import {join} from 'node:path';
 import {acquireEffectLocks, nodeEffectFileSystem} from '../../../src/foundation/effect/index.js';
 import {RUNTIME_TARGET, bindingFor, resolverFor} from '../effect/support/effectFixtures.js';
@@ -84,6 +84,7 @@ describe('watcher dispatch: authorization', () => {
         const path = join(lane.laneDir, CAPSULE);
         lane.write(path, '{');
         await expectRefusal('WATCH_DISPATCH_AUTHORIZATION_INVALID');
+        chmodSync(lane.laneDir, 0o755);
         lane.writeCapsule({}, {}, 0o666);
         await expectRefusal('WATCH_DISPATCH_AUTHORIZATION_INVALID');
         rmSync(path);
@@ -139,6 +140,7 @@ describe('watcher dispatch: worker route and runtime', () => {
             lane.writeRoutes([{...ROUTE, ...override}]);
             await expectRefusal('WATCH_DISPATCH_ROUTE_INVALID');
         }
+        for (const path of ['', 'coordinator', 'coordinator/authorizations']) chmodSync(join(lane.laneDir, path), 0o755);
         lane.writeRoutes([ROUTE], 0o666);
         await expectRefusal('WATCH_DISPATCH_ROUTE_INVALID');
     });

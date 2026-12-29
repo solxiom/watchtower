@@ -2,7 +2,7 @@
  * FR-01 / FR-29 foundation dependency architecture gate.
  */
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
-import {join, relative} from 'node:path';
+import {dirname, join, relative, resolve} from 'node:path';
 
 const SOURCE_ROOT = join(process.cwd(), 'src');
 const FOUNDATION_ROOT = join(SOURCE_ROOT, 'foundation');
@@ -191,6 +191,33 @@ describe('foundation layer import matrix (FR-29)', () => {
 
         const offenders = l4Files.filter((rel) => CHILD_PROCESS_IMPORT.test(readFileSync(join(SOURCE_ROOT, rel), 'utf8')));
         expect(offenders).toEqual([]);
+    });
+});
+
+/** Imports of another domain's module file, instead of a barrel that domain publishes (FLG-09). */
+function crossDomainModuleImports(path: string, text: string): string[] {
+    const domainOf = (file: string) => relative(FOUNDATION_ROOT, file).split('/')[0];
+    return [...text.matchAll(/from\s+['"](\.[^'"]+)['"]/g)]
+        .map(([, specifier]) => resolve(dirname(path), specifier))
+        .filter((target) => target.startsWith(`${FOUNDATION_ROOT}/`) && domainOf(target) !== domainOf(path) && !target.endsWith('/index.js'))
+        .map((target) => `${relative(FOUNDATION_ROOT, path)} -> ${relative(FOUNDATION_ROOT, target)}`);
+}
+
+describe('watcher capsule imports (FLG-09)', () => {
+    it('positive control: detects a status internal and a parser internal, and allows barrels', () => {
+        const from = join(FOUNDATION_ROOT, 'task/watch/review/reviewSessions.ts');
+        const seen = (specifier: string) => crossDomainModuleImports(from, `import {x} from '${specifier}';`).length;
+        expect(seen('../../../status/statusBatchEvidence.js')).toBe(1);
+        expect(seen('../../../schemaComposition/jsonDuplicateKeyDetector.js')).toBe(1);
+        expect(seen('../../../observation/index.js')).toBe(0);
+        expect(seen('../dispatch/watchDispatchPack.js')).toBe(0);
+    });
+
+    it('reaches other domains only through their barrels, and never through status', () => {
+        const files = foundationSourceFiles().filter((path) => /foundation\/(task\/watch|lane\/workerSignals)\//.test(path));
+        expect(files.length).toBeGreaterThan(50);
+        expect(files.flatMap((path) => crossDomainModuleImports(path, readFileSync(path, 'utf8')))).toEqual([]);
+        expect(files.filter((path) => /from\s+['"][^'"]*\/status\//.test(readFileSync(path, 'utf8')))).toEqual([]);
     });
 });
 

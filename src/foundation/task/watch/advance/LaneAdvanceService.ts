@@ -3,13 +3,14 @@
  *
  * Pausing needs only the lane, so it works while its runtime or index is broken.
  */
+import {createWatchtowerError} from '../../../../contracts/errors.js';
 import type {JsonObject} from '../../../../contracts/types.js';
 import {RelevantLaneDiscovery, selectLane} from '../../../discovery/index.js';
 import {parseLaneAdvanceConfig} from '../../../parsing/index.js';
 import {LaneConfigProjectionReader} from '../../../read/index.js';
 import {WatchPreflight, type WatchPreflightQuery} from '../WatchPreflight.js';
 import {WatchReadySetProjection} from '../WatchReadySetProjection.js';
-import {clearAdvancePause, readAdvancePause, writeAdvancePause} from './advancePause.js';
+import {clearAdvancePause, readAdvancePause, withQuietLane, writeAdvancePause} from './advancePause.js';
 import {createLaneAdvance} from './laneAdvanceComposition.js';
 
 export type LaneAdvanceRequest =
@@ -27,10 +28,19 @@ export class LaneAdvanceService {
         const lane = selectLane(this.discovery.discover(query).lanes, query);
         const {laneDir, laneId, slug} = lane;
         const head = {schemaVersion: 1, laneId, lane: slug};
-        if (request.form === 'pause') return {...head, paused: {...writeAdvancePause(laneDir, request.reason, this.clock.now())}};
+        if (request.form === 'pause') {
+            const paused = writeAdvancePause(laneDir, request.reason, this.clock.now());
+            // The pause already stands. `settled: false` means a launch that began before it may still finish.
+            return {...head, paused: {...paused}, settled: await withQuietLane(laneDir, () => undefined)};
+        }
         if (request.form === 'resume') {
             const changed = readAdvancePause(laneDir) !== null;
-            clearAdvancePause(laneDir);
+            if (!await withQuietLane(laneDir, () => { clearAdvancePause(laneDir); })) {
+                throw createWatchtowerError('ERR_LOCK_CONFLICT', {
+                    operation: 'resume lane advance', target: slug,
+                    remediation: 'The lane lock stayed taken, so the lane is still paused. Try again when the running effect has ended.'
+                });
+            }
             return {...head, paused: null, changed};
         }
         const settings = {...parseLaneAdvanceConfig(new LaneConfigProjectionReader().read(laneDir, lane.controlHome, lane.manifest).config)};

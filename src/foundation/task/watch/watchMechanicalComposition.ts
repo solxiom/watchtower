@@ -13,7 +13,7 @@ import {NirvanaLaneTaskRunner} from '../runtime/index.js';
 import {publishesWithoutPrompt} from '../../parsing/index.js';
 import {LaneConfigProjectionReader} from '../../read/index.js';
 import {WatchAcceptApplier} from './accept/WatchAcceptApplier.js';
-import {createLaneAdvance} from './advance/laneAdvanceComposition.js';
+import {createLaneAdvance, laneLaunchHold} from './advance/laneAdvanceComposition.js';
 import {WatchDispatcher} from './dispatch/WatchDispatcher.js';
 import {lanePinnedDispatchRuntime} from './dispatch/watchDispatchLaunch.js';
 import {loadDispatchPack} from './dispatch/watchDispatchPack.js';
@@ -38,19 +38,20 @@ export function createWatchMechanicalLoop(
         pack: () => loadDispatchPack(lane.laneDir, indexId), bindings: () => laneBindings(preflight),
         runtime: lanePinnedDispatchRuntime, runner, clock, ids: {nextEventId: () => randomUUID()}
     };
+    const readySet = new WatchReadySetProjection({laneId: lane.laneId, laneDir: lane.laneDir, indexId});
     const laneConfig = () => new LaneConfigProjectionReader().read(lane.laneDir, lane.controlHome, lane.manifest).config;
     const observer = createWatchLaneObserver(preflight, baseEnvironment, createWatchEscalation(lane));
     const loop = new WatchMechanicalLoop(new ForegroundWatchMechanicalCycle({
         context: () => runtimeContext(preflight, catalog, baseEnvironment),
         packRevision: pinnedPackSeal(lane.laneDir, indexId),
         runner,
-        readySet: new WatchReadySetProjection({laneId: lane.laneId, laneDir: lane.laneDir, indexId}),
+        readySet,
         acceptor: new WatchAcceptApplier({
             ...effects, repositories: () => laneRepositories(preflight),
             publication: {sshAuthSock, nonInteractive: () => publishesWithoutPrompt(laneConfig())}
         }),
         advance: createLaneAdvance(preflight, {apply: true}),
-        dispatcher: new WatchDispatcher(effects),
+        dispatcher: new WatchDispatcher({...effects, readySet, hold: laneLaunchHold(preflight)}),
         reviewLauncher: new WatchReviewAutoLauncher({
             pack: effects.pack, bindings: effects.bindings, runtime: effects.runtime, runner: effects.runner,
             clock: effects.clock, ids: effects.ids

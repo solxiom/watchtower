@@ -25,7 +25,9 @@ export const RUNTIME_ENVIRONMENT_KEYS = [
 /** The names outside the `WT_` set that every child process receives. */
 export const BASE_ENVIRONMENT_KEYS = ['PATH', 'HOME'] as const;
 
-/** Present only when the caller supplies it, which the watcher does for a Git publication alone. */
+/** The one action that may use the operator's ssh-agent, whatever context a caller supplies. */
+const PUBLICATION_ACTION = 'git.publish-commits';
+
 export const PUBLICATION_ENVIRONMENT_KEY = 'SSH_AUTH_SOCK';
 
 /**
@@ -33,7 +35,7 @@ export const PUBLICATION_ENVIRONMENT_KEY = 'SSH_AUTH_SOCK';
  * validated; a missing required value or an unsafe value is a refusal, never a
  * silently dropped key.
  */
-export function buildRuntimeEnvironment(context: LaneRuntimeContext): Readonly<Record<string, string>> {
+export function buildRuntimeEnvironment(context: LaneRuntimeContext, actionId: string): Readonly<Record<string, string>> {
     const environment: Record<string, string> = {
         PATH: requiredValue(context.baseEnvironment?.path, 'PATH'),
         HOME: requiredValue(context.baseEnvironment?.home, 'HOME'),
@@ -48,7 +50,7 @@ export function buildRuntimeEnvironment(context: LaneRuntimeContext): Readonly<R
         WT_RUNTIME_VERSION: requiredValue(context.runtimeVersion, 'WT_RUNTIME_VERSION'),
         WT_KNOWLEDGE_ROOT: requiredValue(context.knowledgeRoot, 'WT_KNOWLEDGE_ROOT')
     };
-    optional(environment, PUBLICATION_ENVIRONMENT_KEY, context.baseEnvironment.sshAuthSock);
+    if (actionId === PUBLICATION_ACTION) optional(environment, PUBLICATION_ENVIRONMENT_KEY, context.baseEnvironment.sshAuthSock);
     optional(environment, 'WT_ACTIVE_REPOSITORY_ID', context.activeRepositoryId);
     optional(environment, 'WT_COORDINATOR_CYCLE_ID', context.coordinatorCycleId);
     optional(environment, 'WT_DECISION_CLASS', context.decisionClass);

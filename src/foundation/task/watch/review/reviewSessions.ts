@@ -7,7 +7,7 @@
 import type {WorkerEventRecord} from '../../../../contracts/events.js';
 import {nodeEffectFileSystem} from '../../../effect/index.js';
 import {readWorkerEventJournal} from '../../../gitAcceptance/index.js';
-import {parseReviewSession, reviewHandoffToken} from '../../../status/statusBatchEvidence.js';
+import {parseReviewSession, reviewHandoffToken} from '../../../observation/index.js';
 import {launchedReviewSession} from './reviewLaunchState.js';
 
 export interface ReviewSessions {

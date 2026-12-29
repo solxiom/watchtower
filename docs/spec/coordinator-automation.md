@@ -962,6 +962,7 @@ reason and leaves the effect journal unchanged:
 3. The event's role is `reviewer`, and its session is neither the session the watcher
    launched for the batch nor one that reported on it as an implementer
    (`GIT_OWNERSHIP_MISMATCH`).
+   When the watcher launched both sessions, the recorded accounts must differ too.
 4. The accepted pack has the batch (`WATCH_ACCEPT_BATCH_UNKNOWN`).
 5. `commits` maps repository IDs to full hashes (`WATCH_ACCEPT_COMMITS_INVALID`). Each
    repository is bound and the batch has a write claim on it. No repository whose
@@ -984,7 +985,8 @@ verified the event is never judged again, and a repeated poll adds no
 
 Publication pushes each listed repository from its own checkout to the remote its
 branch tracks, in declared order. A repository that failed is retried on later passes,
-three attempts in all. After that, or at once if the branch tracks no remote
+three attempts in all, each only after the one before it provably ended (`v1.md` §11.4,
+"Publication"). After that, or at once if that is not proved or the branch tracks no remote
 (`GIT_REMOTE_UNKNOWN`), the watcher appends one `publication-partial` event to the
 coordinator journal. Its `causationId` is the `accept` event and its payload names each
 remaining repository, commit, and reason. The event queues a D3 trigger, and, like any

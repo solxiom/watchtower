@@ -9,9 +9,9 @@
 import type {CoordinatorAuthorization} from '../../../../contracts/coordinatorMutation.js';
 import type {DecisionProposal} from '../../../../contracts/proposals.js';
 import {isWorkerRoute, type WorkerRoute} from '../../../../contracts/workerRoutes.js';
-import {DurableIndexBuildAuthorizationSource} from '../../../index/assembly/IndexBuildAuthorizationSource.js';
+import {DurableIndexBuildAuthorizationSource} from '../../../index/assembly/index.js';
 import {validateProposalShape, type ValidationContext} from '../../../proposal/index.js';
-import {hasDuplicateJsonObjectKey} from '../../../schemaComposition/jsonDuplicateKeyDetector.js';
+import {hasDuplicateJsonObjectKey} from '../../../schemaComposition/index.js';
 import {readOwnedLaneFile} from './ownedLaneFile.js';
 import {WatchDispatchRefusal, type WatchDispatchReason} from './watchDispatchContracts.js';
 

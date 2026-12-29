@@ -14,7 +14,7 @@
  */
 import type {EffectType} from './proposals.js';
 import type {LaneTaskMutationClass, LaneTaskRunResult} from './taskRuntime.js';
-import type {JsonObject} from './types.js';
+import type {JsonObject, JsonValue} from './types.js';
 
 /**
  * Stable reason codes for every refusal, conflict, and uncertain outcome.
@@ -146,6 +146,11 @@ export interface EffectJournalRecord {
     readonly payload: EffectJournalPayload;
 }
 
+/**
+ * Two members are present only when they apply. `ended: true` says that the runner proved that no
+ * process of the attempt is left; absent, one may still be at work. `launch` is what a
+ * `dispatch-batch` effect started, as it was started; a route file says only what holds now.
+ */
 export interface EffectJournalPayload extends JsonObject {
     readonly phase: EffectPhase;
     readonly effect: EffectType;
@@ -154,6 +159,22 @@ export interface EffectJournalPayload extends JsonObject {
     readonly preconditionDigest: string;
     readonly targetIds: readonly string[];
     readonly outcome: string;
+}
+
+export interface LaunchProfile extends JsonObject {
+    readonly session: string;
+    readonly osUser: string;
+    readonly cliAdapterId: string;
+    readonly model: string;
+    readonly effort: string;
+}
+
+const LAUNCH_MEMBERS = ['session', 'osUser', 'cliAdapterId', 'model', 'effort'];
+
+export function isLaunchProfile(value: JsonValue | undefined): value is LaunchProfile {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+    const members = value as JsonObject;
+    return LAUNCH_MEMBERS.every((name) => typeof members[name] === 'string' && members[name] !== '');
 }
 
 /**

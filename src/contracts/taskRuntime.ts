@@ -176,6 +176,8 @@ export interface LaneTaskInvocation {
     readonly cancellation?: AbortSignal;
     /** Runs in a session of its own, without a controlling terminal, so no descendant can prompt on one. */
     readonly withoutTerminal?: boolean;
+    /** Returns only when no process of the run is left, or rejects with a `ProcessContainmentError`. */
+    readonly contained?: boolean;
 }
 
 export type LaneTaskEventCategory = 'run' | 'task' | 'group' | 'process' | 'execution' | 'other';
@@ -224,4 +226,16 @@ export interface LaneTaskCancelled {
     readonly events: readonly LaneTaskEvent[];
 }
 
-export type LaneTaskRunResult = LaneTaskCompleted | LaneTaskFailed | LaneTaskCancelled;
+export type LaneTaskRunResult = (LaneTaskCompleted | LaneTaskFailed | LaneTaskCancelled) & {
+    /** Set for a contained run, whatever its outcome, by the adapter that saw that no process of it is left. */
+    readonly ended?: true;
+};
+
+/** A run may still have processes at work, so what it did, or will do, is unknown. */
+export class ProcessContainmentError extends Error {
+    constructor(readonly survivors: readonly number[]) {
+        super(survivors.length === 0 ? 'The run did not settle, and none of its processes could be found.'
+            : `Processes of the run are still alive: ${survivors.join(', ')}.`);
+        this.name = 'ProcessContainmentError';
+    }
+}

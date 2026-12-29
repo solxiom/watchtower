@@ -11,10 +11,11 @@
 import type {LaneRuntimeContext} from '../../../../contracts/taskRuntime.js';
 import type {WorkerRoute} from '../../../../contracts/workerRoutes.js';
 import type {EffectClock} from '../../../effect/index.js';
-import {parseAuthorizationCapsule} from '../../../index/assembly/IndexBuildAuthorizationSource.js';
+import {parseAuthorizationCapsule} from '../../../index/assembly/index.js';
 import type {ValidationContext} from '../../../proposal/index.js';
+import {readSpendableRoute, requireKnownProfile} from '../dispatch/endpointProfiles.js';
 import {
-    WATCH_DISPATCH_CAPSULE_PATH, WORKER_ROUTES_PATH, readDispatchAuthorization, readDispatchCapsule, readWorkerRoute, requireAdmittedEndpoint,
+    WATCH_DISPATCH_CAPSULE_PATH, WORKER_ROUTES_PATH, readDispatchAuthorization, readDispatchCapsule, requireAdmittedEndpoint,
     requireDispatchAuthority
 } from '../dispatch/watchDispatchAuthority.js';
 import {WatchDispatchRefusal} from '../dispatch/watchDispatchContracts.js';
@@ -107,6 +108,8 @@ export class WatchDispatchAuthorizer {
         const check = (): null => {
             const capsule = readDispatchCapsule(laneDir);
             if (capsule !== null) requireAllAdmitted(routes, capsule.currentState);
+            // A route that was already spent is history, whatever its endpoint means now.
+            for (const route of routes.routes) if (readDispatchPhase(laneDir, route.batchId) !== 'dispatched') requireKnownProfile(laneDir, route);
             return null;
         };
         const {files} = publishAuthority(laneDir, apply, check(), check, () => [{path: WORKER_ROUTES_PATH, content: routes.text}]);
@@ -144,6 +147,7 @@ export class WatchDispatchAuthorizer {
         const {batchId} = request;
         const {laneDir, laneId, pack} = this.lane;
         this.requireUndispatched(batchId);
+        request.guard?.();
         const routes = source();
         const input: CapsuleInput = {
             lane: this.lane, batchId, policyVersion: this.options.policyVersion(), endpoints: request.endpoints, records,
@@ -168,13 +172,12 @@ export class WatchDispatchAuthorizer {
     private admittedRoute(batchId: string, routes: OperatorRoutes | null, state: ValidationContext): WorkerRoute | null {
         if (routes !== null) {
             const route = routes.routes.find((candidate) => candidate.batchId === batchId);
-            if (route !== undefined) return route;
-            throw new WatchDispatchRefusal('WATCH_DISPATCH_ROUTE_MISSING', `The routes document has no route for ${batchId}.`);
+            if (route === undefined) throw new WatchDispatchRefusal('WATCH_DISPATCH_ROUTE_MISSING', `The routes document has no route for ${batchId}.`);
+            requireKnownProfile(this.lane.laneDir, route);
+            return route;
         }
         try {
-            const route = readWorkerRoute(this.lane.laneDir, batchId);
-            requireAdmittedEndpoint(route, state);
-            return route;
+            return readSpendableRoute(this.lane.laneDir, batchId, state);
         } catch (error) {
             if (error instanceof WatchDispatchRefusal && error.reason === 'WATCH_DISPATCH_ROUTE_MISSING') return null;
             throw error;

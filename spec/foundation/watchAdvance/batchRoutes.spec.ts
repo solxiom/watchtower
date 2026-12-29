@@ -3,7 +3,7 @@ import {readPlannedRow} from '../../../src/foundation/task/watch/advance/routePl
 import {ROUTES} from '../watchDispatch/support/watchDispatchFixture.js';
 import {AdvanceLane, REVIEWERS} from './support/advanceLane.js';
 
-const route = (batchId: string, osUser: string) => ({batchId, endpointId: 'ep-1', osUser, cliAdapterId: 'claude-cli', model: 'm', effort: 'high'});
+const route = (batchId: string, osUser: string) => ({batchId, endpointId: `ep-own-${osUser}`, osUser, cliAdapterId: 'claude-cli', model: 'm', effort: 'high'});
 const REASON = jasmine.objectContaining({reason: 'ADVANCE_ROUTE_UNPLANNED'});
 
 describe('auto-advance route planning', () => {

@@ -3,17 +3,18 @@
  *
  * A candidate carries no payload, so authority is read from the worker journal
  * itself: the record at the candidate's sequence must carry its event ID. The
- * lane records no reviewer launch, so "the bound reviewer session" is proved
- * only as far as the journals allow: the role is reviewer, and the session is
- * neither the one the watcher launched to implement the batch nor one that
+ * "bound reviewer session" is proved as far as the journals allow: the role is
+ * reviewer, its account is not the implementer's when the watcher launched both, and
+ * the session is neither the one the watcher launched to implement the batch nor one that
  * reported on it as an implementer.
  */
 import type {TriggerCandidate} from '../../../../contracts/coordinatorReplay.js';
 import {WORKER_EVENT_JOURNAL_PATH, type WorkerEventRecord} from '../../../../contracts/events.js';
-import {nodeEffectFileSystem} from '../../../effect/index.js';
+import {nodeEffectFileSystem, readEffectJournal} from '../../../effect/index.js';
 import {readWorkerEventJournal} from '../../../gitAcceptance/index.js';
 import {parseJournal} from '../../../index/runtime/index.js';
 import {buildLaneFilePath} from '../../../paths/index.js';
+import {implementerLaunch, reviewerLaunch} from '../../../scheduling/index.js';
 import {isJsonObject} from '../../../schemaComposition/index.js';
 import {WatchAcceptRefusal} from './watchAcceptContracts.js';
 
@@ -46,6 +47,18 @@ export function requireIndependentReviewer({event, records}: AcceptEvidence, imp
         payload.role === 'implementer' && payload.batch === batch && payload.session === session);
     if (implemented || session === implementerSession) {
         throw mismatch(`Session ${session} implemented ${batch}, so it cannot accept it.`);
+    }
+}
+
+/**
+ * The accounts of both launches, as they were journaled. A session that a person started, or an
+ * older release, has no such record; then only the session names above speak.
+ */
+export function requireIndependentAccount({event: {payload: {batch, session}}}: AcceptEvidence, laneDir: string): void {
+    const {records} = readEffectJournal(laneDir, nodeEffectFileSystem);
+    const [implementer, reviewer] = [implementerLaunch(records, batch), reviewerLaunch(records, batch, session)];
+    if (implementer !== null && implementer.osUser === reviewer?.osUser) {
+        throw mismatch(`Account ${implementer.osUser} implemented ${batch}, so its session ${session} cannot accept it.`);
     }
 }
 

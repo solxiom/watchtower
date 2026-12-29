@@ -1,7 +1,7 @@
 import {join} from 'node:path';
 import type {WorkerRoute} from '../../../../contracts/workerRoutes.js';
 import {isWorkerTargetName} from '../../../../contracts/workerRoutes.js';
-import {reviewSessionName} from '../../../status/statusBatchEvidence.js';
+import {reviewSessionName} from '../../../observation/index.js';
 import type {DispatchPack} from '../dispatch/watchDispatchPack.js';
 import type {DispatchLaneBindings} from '../dispatch/watchLaneBindings.js';
 

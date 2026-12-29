@@ -3,7 +3,8 @@ import type {DispatchEdge} from '../../contracts/watchDispatchEdges.js';
 import {StatusActiveBatch} from './StatusActiveBatch.js';
 import {StatusBatchRollup, type StatusRolledBatch} from './StatusBatchRollup.js';
 import {StatusBatchWorkers} from './StatusBatchWorkers.js';
-import {isUnresolved, unavailableBatchEvidence, type StatusBatchEvidenceSource} from './statusBatchEvidence.js';
+import {isUnresolved} from '../scheduling/index.js';
+import {unavailableBatchEvidence, type StatusBatchEvidenceSource} from './statusBatchEvidence.js';
 import type {StatusLane} from './statusLaneTypes.js';
 
 export interface StatusBatchDashboardInput {

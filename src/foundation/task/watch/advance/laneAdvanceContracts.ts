@@ -3,7 +3,7 @@
  * the `advance` member of `WATCH_TICK`. Nothing here performs I/O.
  */
 import type {WatchAcceptReport} from '../accept/watchAcceptContracts.js';
-import type {WatchDispatchReport} from '../dispatch/watchDispatchContracts.js';
+import {wasOvertaken, type WatchDispatchReport} from '../dispatch/watchDispatchContracts.js';
 import type {WatchReadySummary} from '../watchMechanicalContracts.js';
 
 /** What a person must know. `LIFECYCLE_ADVANCE_OK` alone asks for nothing. */
@@ -13,6 +13,7 @@ export const ADVANCE_CODES = [
     'LIFECYCLE_ADVANCE_ROUTE_UNPLANNED',
     'LIFECYCLE_ADVANCE_PACK_DRIFT',
     'LIFECYCLE_ADVANCE_PUBLISH_STUCK',
+    'LIFECYCLE_ADVANCE_PUBLISH_UNKNOWN',
     'LIFECYCLE_ADVANCE_READY_NO_DISPATCH',
     'WATCH_PUBLISH_INTERACTIVE_BLOCKED',
     'LIFECYCLE_ADVANCE_OK'
@@ -100,7 +101,7 @@ export function concludeAdvance({report, mayDispatch}: AdvanceDecision, dispatch
     }
     if (report.outcome !== 'prepared') return report;
     const reason = dispatch?.reason ?? 'WATCH_DISPATCH_STAGE_FAILED';
-    return {...report, outcome: 'held', codes: [...publication, refusalCode(reason)], reason, detail: dispatch?.detail ?? null};
+    return {...report, outcome: 'held', codes: [...publication, ...wasOvertaken(reason) ? [] : [refusalCode(reason)]], reason, detail: dispatch?.detail ?? null};
 }
 
 export function needsAttention(code: AdvanceCode): boolean {
@@ -108,7 +109,7 @@ export function needsAttention(code: AdvanceCode): boolean {
 }
 
 export function isPublicationCode(code: AdvanceCode): boolean {
-    return code === 'LIFECYCLE_ADVANCE_PUBLISH_STUCK' || code === 'WATCH_PUBLISH_INTERACTIVE_BLOCKED';
+    return code === 'LIFECYCLE_ADVANCE_PUBLISH_STUCK' || code === 'LIFECYCLE_ADVANCE_PUBLISH_UNKNOWN' || code === 'WATCH_PUBLISH_INTERACTIVE_BLOCKED';
 }
 
 function refusalCode(reason: string): AdvanceCode {

@@ -80,7 +80,7 @@ export class LeafRuntimeInvoker {
             executable,
             args,
             cwd,
-            environment: buildRuntimeEnvironment(invocation.context),
+            environment: buildRuntimeEnvironment(invocation.context, invocation.owningActionId),
             cancellation: invocation.cancellation,
             killSignal: CANCELLATION_SIGNAL
         });

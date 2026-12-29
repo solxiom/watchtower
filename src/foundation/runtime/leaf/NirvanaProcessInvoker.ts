@@ -28,6 +28,7 @@
  * captured stdio only; interactive stdio is outside this boundary.
  */
 import {cmd} from '@nirvana/base/terminal';
+import {ContainedRun} from './ContainedRun.js';
 import type {
     RuntimeProcessInvoker,
     RuntimeProcessOutcome,
@@ -45,34 +46,52 @@ interface ExitObservation {
 
 export class NirvanaProcessInvoker implements RuntimeProcessInvoker {
     async invoke(request: RuntimeProcessRequest): Promise<RuntimeProcessOutcome> {
+        if (request.contained !== true) return await this.execute(request, null);
+        // Nothing starts in these two cases, so nothing can be left either.
+        if (request.cancellation?.aborted === true) return {...this.classify(request, undefined, undefined), ended: true};
+        const run = ContainedRun.open();
+        return run !== null ? await this.execute(request, run)
+            : {disposition: 'unavailable', exitCode: null, signal: null, stdout: '', stderr: 'This host cannot contain a run.', ended: true};
+    }
+
+    /** With a `run`, resolves only after it proved that nothing is left; any failure to prove it rejects. */
+    private async execute(request: RuntimeProcessRequest, run: ContainedRun | null): Promise<RuntimeProcessOutcome> {
         const lines = new LineAssembler(request.onStdoutLine);
         let exit: ExitObservation | undefined;
         let failure: unknown;
+        const running = this.spawn(request, run, lines, (info) => { exit = info; });
+        await run?.settle(running, request.cancellation);
         try {
-            await cmd.spawn({
-                command: request.executable,
-                args: [...request.args],
-                options: {
-                    cwd: request.cwd,
-                    env: {...request.environment},
-                    autoInheritEnv: false,
-                    autoInheritEnvPath: false,
-                    shell: false,
-                    detached: request.withoutTerminal === true,
-                    signal: request.cancellation,
-                    killSignal: request.killSignal
-                },
-                onData: (data: unknown) => lines.accept(String(data)),
-                onExit: (info: ExitObservation) => {
-                    exit = info;
-                },
-                rejectOnStderr: false
-            });
+            await running;
         } catch (error: unknown) {
             failure = error;
         }
         lines.flush();
-        return this.classify(request, exit, failure);
+        return {...this.classify(request, exit, failure), ...run === null ? {} : {ended: true as const}};
+    }
+
+    private async spawn(
+        request: RuntimeProcessRequest, run: ContainedRun | null, lines: LineAssembler, onExit: (info: ExitObservation) => void
+    ): Promise<void> {
+        const {command, args} = run?.command(request.executable, request.args) ?? {command: request.executable, args: request.args};
+        await cmd.spawn({
+            command,
+            args: [...args],
+            options: {
+                cwd: request.cwd,
+                env: {...request.environment},
+                autoInheritEnv: false,
+                autoInheritEnvPath: false,
+                shell: false,
+                detached: request.withoutTerminal === true,
+                // A contained child is ended by its run, with everything it started.
+                signal: run === null ? request.cancellation : undefined,
+                killSignal: request.killSignal
+            },
+            onData: (data: unknown) => lines.accept(String(data)),
+            onExit,
+            rejectOnStderr: false
+        });
     }
 
     private classify(

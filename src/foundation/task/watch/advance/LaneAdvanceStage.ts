@@ -9,8 +9,9 @@
  * interrupted is simply repeated.
  */
 import {LaneAdvanceConfigError, type LaneAdvanceConfig} from '../../../parsing/index.js';
+import type {OpenPublications} from '../accept/unpublishedAccepts.js';
 import type {DispatchPhase} from '../dispatch/watchDispatchState.js';
-import {WatchDispatchRefusal} from '../dispatch/watchDispatchContracts.js';
+import {WatchDispatchRefusal, wasOvertaken} from '../dispatch/watchDispatchContracts.js';
 import {PublicationWatch, type PublicationState} from './PublicationWatch.js';
 import type {AdvancePreparation, PreparedBatch} from './AdvancePreparation.js';
 import {
@@ -22,9 +23,13 @@ export interface LaneAdvanceStageOptions {
     readonly config: () => LaneAdvanceConfig;
     readonly pause: () => AdvancePause | null;
     readonly hasAcceptedBatch: () => boolean;
+    /** Accepted batches whose commits their remote does not provably have. Rejects when the durable record cannot be read. */
+    readonly unpublished: () => Promise<OpenPublications>;
     readonly phase: (batchId: string) => DispatchPhase;
     readonly preparation: Pick<AdvancePreparation, 'prepare' | 'drift'>;
 }
+
+const LAUNCH_IN_DOUBT = 'ADVANCE_LAUNCH_IN_DOUBT';
 
 type Step = Partial<AdvanceReport> & Pick<AdvanceReport, 'outcome'>;
 
@@ -35,7 +40,7 @@ export class LaneAdvanceStage implements LaneAdvance {
 
     /** Never throws: a stage that cannot answer holds the launch and says why. */
     async prepare(input: AdvanceInput): Promise<AdvanceDecision> {
-        const publication = this.publications.observe(input.accepts);
+        const publication = this.publications.observe(input.accepts, await this.options.unpublished().catch(() => null));
         const batchId = input.ready?.classification === 'unique' ? input.ready.candidateBatchIds[0] : null;
         try {
             const pause = this.options.pause();
@@ -45,12 +50,15 @@ export class LaneAdvanceStage implements LaneAdvance {
                 return {report: publication === null ? null : reportOf({outcome: 'off'}, null, publication), mayDispatch: true};
             }
             const step = await this.advance(config, input, batchId);
-            const holds = step.outcome === 'held' || (step.outcome === 'prepared' && !config.dispatch);
+            // Resolving a launch in doubt starts nothing, so it continues while launches are off.
+            const holds = step.outcome === 'held' || (!config.dispatch && step.reason !== LAUNCH_IN_DOUBT);
             // Read again: writing the authorization took time, and the operator may have paused meanwhile.
             const late = this.options.pause();
             if (late !== null) return {report: pausedReport(late, batchId, publication), mayDispatch: false};
             return {report: reportOf(step, batchId, publication), mayDispatch: !holds};
         } catch (error) {
+            const paused = this.options.pause();
+            if (paused !== null) return {report: pausedReport(paused, batchId, publication), mayDispatch: false};
             return {report: reportOf(failure(error), batchId, publication), mayDispatch: false};
         }
     }
@@ -62,7 +70,7 @@ export class LaneAdvanceStage implements LaneAdvance {
         // The first launch of a pack is the operator's; from then on the lane advances itself.
         if (!hasAcceptedBatch()) return idle('ADVANCE_NO_ACCEPTED_BATCH');
         const earlier = phase(batchId);
-        if (earlier === 'in-doubt') return idle('ADVANCE_LAUNCH_IN_DOUBT');
+        if (earlier === 'in-doubt') return idle(LAUNCH_IN_DOUBT);
         if (earlier === 'failed') {
             return {
                 ...idle('ADVANCE_PREVIOUS_LAUNCH_FAILED'), codes: ['LIFECYCLE_ADVANCE_AUTHORIZE_FAILED'],
@@ -100,6 +108,7 @@ function failure(error: unknown): Step {
     const message = error instanceof Error ? error.message : String(error);
     if (error instanceof LaneAdvanceConfigError) return held('LIFECYCLE_ADVANCE_AUTHORIZE_FAILED', 'ADVANCE_CONFIG_INVALID', message);
     const reason = error instanceof WatchDispatchRefusal ? error.reason : 'ADVANCE_LANE_STATE_INVALID';
+    if (wasOvertaken(reason)) return {outcome: 'held', reason, detail: boundedText(message)};
     const route = reason === 'ADVANCE_ROUTE_UNPLANNED' || reason.startsWith('WATCH_DISPATCH_ROUTE_');
     return held(route ? 'LIFECYCLE_ADVANCE_ROUTE_UNPLANNED' : 'LIFECYCLE_ADVANCE_AUTHORIZE_FAILED', reason, message);
 }
