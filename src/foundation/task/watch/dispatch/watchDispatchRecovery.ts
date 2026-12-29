@@ -10,7 +10,7 @@
  *
  * It never launches, never closes a session, and never marks a launch verified.
  */
-import {EffectExecutionError, type EffectJournalRecord, type EffectPlan} from '../../../../contracts/effects.js';
+import {EffectExecutionError, isLaunchProfile, type EffectJournalRecord, type EffectPlan} from '../../../../contracts/effects.js';
 import type {LaneRuntimeContext} from '../../../../contracts/taskRuntime.js';
 import {
     acquireEffectLocks, appendEffectPhase, consumeInvocationEnvelope, envelopePath, nodeEffectFileSystem,
@@ -96,7 +96,7 @@ function journaledPlan({laneId, correlationId, causationId, policyVersion, paylo
         schemaVersion: 1, laneId, cycleId: correlationId, proposalId: causationId ?? '', policyVersion,
         effect: payload.effect, actionId: payload.actionId, targetIds: payload.targetIds,
         idempotencyKey: payload.idempotencyKey, preconditionDigest: payload.preconditionDigest as EffectPlan['preconditionDigest'],
-        scope: 'external', taskId: '', snapshotDigest: '', parameters: {}
+        scope: 'external', taskId: '', snapshotDigest: '', parameters: isLaunchProfile(payload.launch) ? payload.launch : {}
     };
 }
 

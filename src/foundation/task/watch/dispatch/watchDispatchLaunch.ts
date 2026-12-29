@@ -11,7 +11,7 @@ import type {LaneRuntimeContext} from '../../../../contracts/taskRuntime.js';
 import type {JsonObject} from '../../../../contracts/types.js';
 import {isWorkerTargetName, type WorkerRoute} from '../../../../contracts/workerRoutes.js';
 import {resolveDeclaredAction, type EffectActionResolver} from '../../../effect/index.js';
-import {pinnedTarget} from '../../../index/assembly/IndexBuildEffectAuthority.js';
+import {pinnedTarget} from '../../../index/assembly/index.js';
 import {compileSchemaValidator} from '../../runtime/laneTaskSchemaValidation.js';
 import {LaneTaskCatalog, nodeRuntimeFileSystem} from '../../runtime/index.js';
 import {WatchDispatchRefusal} from './watchDispatchContracts.js';

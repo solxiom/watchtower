@@ -101,14 +101,14 @@ describe('GitAcceptanceAdapter — partial push recovery', function () {
     beforeEach(function () { laneDir = makeLaneDir(); });
     afterEach(function () { removeLaneDir(laneDir); });
 
-    it('two of three repositories succeed, the third fails, and the result is a non-ok partial recovery', async function () {
+    for (const proof of [{ended: true as const}, {ended: undefined}]) it(`two of three repositories succeed, the third fails, and is retried only once it provably ended (${String(proof.ended)})`, async function () {
         const binding = bindingFor('publish-commits');
         const runner = scriptedRunner((invocation) => {
             const targetId = (invocation.input as {targetId: string}).targetId;
             if (targetId === 'repo-c') {
                 return {outcome: 'failed', actionId: invocation.actionId, taskId: binding.taskId, runId: null,
                     reason: 'TASK_RUNTIME_TASK_EXECUTION_FAILED', failedTaskId: binding.taskId, exitCode: 1, signal: null,
-                    diagnostic: 'remote unavailable', events: []};
+                    diagnostic: 'remote unavailable', events: [], ...proof};
             }
             return {outcome: 'completed', actionId: invocation.actionId, taskId: binding.taskId, runId: 'r1',
                 startedAt: null, finishedAt: null, events: [], result: {applied: true, changed: [targetId], unchanged: [], warnings: []}};
@@ -125,6 +125,15 @@ describe('GitAcceptanceAdapter — partial push recovery', function () {
         expect(failedFirst).toEqual(jasmine.objectContaining({success: false, uncertain: true}));
         expect(first.escalated).toBeTrue();
         expect(runner.invocations.length).toBe(3);
+
+        // Without proof that the failed push ended, another one could run beside it.
+        const again = applyingRunner();
+        if (proof.ended === undefined) {
+            const refused = await new GitAcceptanceAdapter({...shared, runner: again}).publishCommits(
+                cycleContext(laneDir, {cycleId: 'cycle-2'}), commitSet('repo-a', 'repo-b', 'repo-c'), VALID, repositories);
+            expect([refused.ok, again.invocations.length]).toEqual([false, 0]);
+            return;
+        }
 
         // Retry: only repository 3 is attempted; 1 and 2 are not re-pushed.
         const retryRunner = scriptedRunner((invocation) => ({

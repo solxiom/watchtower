@@ -7,6 +7,7 @@
  */
 import type {EffectJournalRecord} from '../../../../contracts/effects.js';
 import {nodeEffectFileSystem, readEffectJournal} from '../../../effect/index.js';
+import {unendedPush} from '../../../gitAcceptance/index.js';
 
 type AcceptEffect = 'record-acceptance' | 'publish-commits';
 
@@ -28,6 +29,21 @@ export function recordedAcceptEvents(laneDir: string): ReadonlySet<string> {
     return new Set(recordsOf(laneDir)
         .filter(({payload}) => payload.effect === 'record-acceptance' && payload.phase === 'verified')
         .map(acceptingEvent).filter((eventId) => eventId !== null));
+}
+
+/** Repositories whose push for this event was verified. */
+export function publishedRepositories(laneDir: string, eventId: string): ReadonlySet<string> {
+    return new Set(recordsOf(laneDir)
+        .filter((record) => record.payload.effect === 'publish-commits' && record.payload.phase === 'verified' && acceptingEvent(record) === eventId)
+        .flatMap(({payload}) => [...payload.targetIds]));
+}
+
+/**
+ * Whether an earlier push for this event may still be running. The effect journal alone
+ * answers, so a crash, a lost record, and a push of an older release count as yes.
+ */
+export function mayStillPush(laneDir: string, eventId: string, repositoryId: string): boolean {
+    return unendedPush(recordsOf(laneDir).filter((record) => acceptingEvent(record) === eventId), repositoryId) !== null;
 }
 
 function acceptingEvent({correlationId}: EffectJournalRecord): string | null {

@@ -4,7 +4,7 @@
  * The worker is a script that prints what Codex printed in the MSP-01 incident.
  */
 import {spawnSync} from 'node:child_process';
-import {appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {WatchPreflight} from '../../src/foundation/task/index.js';
@@ -24,6 +24,8 @@ class PrivateTmuxLane {
 
     constructor() {
         mkdirSync(this.bin, {recursive: true});
+        // As `wt init` leaves it; the fixture's own directory follows the umask.
+        chmodSync(this.fixture.laneDir, 0o700);
         writeFileSync(join(this.bin, 'tmux'), `#!/bin/sh\nexec /usr/bin/tmux -S '${join(this.bin, 'sock')}' "$@"\n`, {mode: 0o755});
     }
 

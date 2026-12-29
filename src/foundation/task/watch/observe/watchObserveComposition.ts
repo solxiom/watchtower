@@ -26,7 +26,9 @@ import {ObserverAgent, type ObserverAgentTarget} from './ObserverAgent.js';
 import {ObserverAutomation} from './ObserverAutomation.js';
 import {appendObservation} from './observeJournal.js';
 import {readQueueDepth} from './observeQueueDepth.js';
-import {writeObserverState} from './observerStateFile.js';
+import {OutcomeObligations} from './OutcomeObligations.js';
+import {outcomeReminderStore, signalOutboxStore, writeObserverState} from './observerStateFile.js';
+import {SignalOutbox, signalLine} from './SignalOutbox.js';
 import {WATCH_ATTENTION_PATH} from './watchAttentionContracts.js';
 import {WatchLaneObserver} from './WatchLaneObserver.js';
 import {WorkerSignalLooks} from './WorkerSignalLooks.js';
@@ -60,15 +62,19 @@ export function createWatchLaneObserver(
         laneId, append: (observation) => { appendObservation(laneDir, observation); },
         clock, ids: {nextObservationId: () => randomUUID()}
     });
+    const inbox = new WorkerSignalInbox(laneDir, clock);
+    const obligations = new OutcomeObligations({settled: () => inbox.settled(), governance, store: outcomeReminderStore(laneDir)});
     const automation = new ObserverAutomation({
         laneSlug: slug, ledger, clock, writeState: (state) => { writeObserverState(laneDir, state); },
         notifier: createNotifier(laneDir, escalate),
-        agent: new ObserverAgent({clock, sessions, panes, terminal: new ObserverAgentSession({cwd: controlHome, path, home})}),
+        agent: new ObserverAgent({clock, sessions, terminal: new ObserverAgentSession({cwd: controlHome, path, home})}),
+        outbox: new SignalOutbox(signalOutboxStore(laneDir, () => inbox.settled())),
+        unrecorded: () => obligations.unrecorded().map(signalLine),
         agentTarget: (config) => agentTarget(config, tmuxPrefix(), slug),
         queueDepth: () => readQueueDepth(laneDir, laneId)
     });
     const signals = new WorkerSignalRound({
-        inbox: new WorkerSignalInbox(laneDir, clock), governance, recorder, automation,
+        inbox, recorder, automation, obligations,
         looks: new WorkerSignalLooks({batches: looks, sessions, panes})
     });
     return new WatchLaneObserver({

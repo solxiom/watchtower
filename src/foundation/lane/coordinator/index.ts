@@ -17,6 +17,7 @@ export type {
     DecisionEnvelopeBuilderOptions, EnvelopeIndexQuery, EnvelopeJournalProjection, EnvelopeParams,
     EnvelopeRouteDecision, EnvelopeReason, EnvelopeVerificationInput
 } from './DecisionEnvelope.js';
+export {validateAuthoritativePredecessors, validateCurrentState, validatePredecessorEvidence} from './decisionPredecessor.js';
 export {classifyRoute} from './routeClassifier.js';
 export {selectRouteEndpoint} from './routeEndpointSelector.js';
 export {verifyRoutingPolicy} from './routingPolicyVerifier.js';

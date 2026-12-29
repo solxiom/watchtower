@@ -3,16 +3,21 @@
  * answered. Reading takes no lock, so a lane without signals costs one file read.
  */
 import type {WorkerAgentSignalRecordV1} from '../../../contracts/workerSignals.js';
-import {readSettledSignals, readSignals, replaceSignals, withSignalLock} from './workerSignalJournal.js';
+import {readSettledSignals, replaceSignals, withSignalLock} from './workerSignalJournal.js';
 
 export class WorkerSignalInbox {
     constructor(private readonly laneDir: string, private readonly clock: {now(): Date}) {}
 
     /** Oldest first. Of pending signals that say exactly the same, only the newest is returned. */
     pending(): readonly WorkerAgentSignalRecordV1[] {
-        const waiting = readSignals(this.laneDir).filter(({status}) => status === 'pending');
+        const waiting = readSettledSignals(this.laneDir).filter(({status}) => status === 'pending');
         const newest = new Map(waiting.map((signal) => [said(signal), signal.sequence]));
         return waiting.filter((signal) => newest.get(said(signal)) === signal.sequence);
+    }
+
+    /** Every signal that was answered or repeated by an answered one, oldest first. */
+    settled(): readonly WorkerAgentSignalRecordV1[] {
+        return readSettledSignals(this.laneDir).filter(({status}) => status !== 'pending');
     }
 
     /**

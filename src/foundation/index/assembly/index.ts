@@ -5,4 +5,5 @@ export type {IndexBuildTaskDependencies, IndexBuildTaskInput} from './IndexBuild
 export {LaneIndexBuildContextSource} from './LaneIndexBuildContextSource.js';
 export type {AcceptedPackSource, IndexBuildRequestSource, IndexBuildSelectionOptions, LaneIndexBuildContextOptions} from './LaneIndexBuildContextSource.js';
 export {Ca10IndexBuildEffectAuthority, pinnedTarget} from './IndexBuildEffectAuthority.js';
+export {DurableIndexBuildAuthorizationSource, parseAuthorizationCapsule} from './IndexBuildAuthorizationSource.js';
 export type {IndexBuildEffectAuthority} from './IndexBuildEffectAuthority.js';

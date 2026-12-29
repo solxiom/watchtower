@@ -17,6 +17,7 @@ import type {LaneRuntimeContext} from '../../../../contracts/taskRuntime.js';
 import type {RepositoryBinding} from '../../../../contracts/types.js';
 import {nodeEffectFileSystem, type EffectClock, type EffectIdFactory, type EffectTaskRunner} from '../../../effect/index.js';
 import {GitAcceptanceAdapter, type GitAcceptanceCycleContext} from '../../../gitAcceptance/index.js';
+import {canContainRuns} from '../../../runtime/index.js';
 import {semanticDigest} from '../../../schemaComposition/index.js';
 import type {PinnedDispatchRuntime} from '../dispatch/watchDispatchLaunch.js';
 import {acceptedSourceBaselines, type DispatchPack} from '../dispatch/watchDispatchPack.js';
@@ -24,7 +25,7 @@ import type {DispatchLaneBindings} from '../dispatch/watchLaneBindings.js';
 import {verifiedAcceptedTargets} from '../watchJournalReaders.js';
 import {requireCompleteCommitSet} from './watchAcceptCommitSet.js';
 import {acceptReport, WatchAcceptRefusal, type WatchAcceptReport} from './watchAcceptContracts.js';
-import {declaredCommits, readAcceptEvidence, requireIndependentReviewer, type AcceptEvidence} from './watchAcceptEvidence.js';
+import {declaredCommits, readAcceptEvidence, requireIndependentAccount, requireIndependentReviewer, type AcceptEvidence} from './watchAcceptEvidence.js';
 import {acceptAttempts, acceptCycleId, recordedAcceptEvents} from './watchAcceptHistory.js';
 import {publicationRunner, type PublicationPolicy, type PublicationRunner} from './nonInteractivePublication.js';
 import {publishAccepted} from './watchAcceptPublication.js';
@@ -49,25 +50,25 @@ interface AcceptCycle {
     readonly laneDir: string;
     readonly commits: ReadonlyMap<string, string>;
     readonly adapter: GitAcceptanceAdapter;
+    readonly runner: PublicationRunner;
+    readonly stop: AbortSignal | undefined;
     readonly cycle: (cycleId: string) => GitAcceptanceCycleContext;
 }
 
 export class WatchAcceptApplier {
     private pack: DispatchPack | null = null;
-    private readonly runner: PublicationRunner;
 
-    constructor(private readonly options: WatchAcceptApplierOptions) {
-        this.runner = publicationRunner(options.runner, options.publication);
-    }
+    constructor(private readonly options: WatchAcceptApplierOptions) {}
 
-    async apply(candidate: TriggerCandidate, context: LaneRuntimeContext): Promise<WatchAcceptReport> {
+    /** `stop` ends a push that is under way. Nothing else here can be interrupted. */
+    async apply(candidate: TriggerCandidate, context: LaneRuntimeContext, stop?: AbortSignal): Promise<WatchAcceptReport> {
         try {
             const evidence = readAcceptEvidence(context.laneDir, context.laneId, candidate);
             if (evidence.supersededBy !== null) {
                 const {type, eventId} = evidence.supersededBy;
                 return acceptReport(candidate, 'superseded', null, `A later reviewer ${type} ${eventId} governs this batch.`);
             }
-            const accept = this.cycleFor(evidence, context);
+            const accept = this.cycleFor(evidence, context, stop);
             if (!recordedAcceptEvents(context.laneDir).has(candidate.eventId)) {
                 await this.requireValid(accept);
                 await record(accept);
@@ -78,15 +79,16 @@ export class WatchAcceptApplier {
         }
     }
 
-    private cycleFor(evidence: AcceptEvidence, context: LaneRuntimeContext): AcceptCycle {
+    private cycleFor(evidence: AcceptEvidence, context: LaneRuntimeContext, stop: AbortSignal | undefined): AcceptCycle {
         const {event} = evidence;
         const {clock, ids, runtime} = this.options;
+        const runner = publicationRunner(this.options.runner, {...this.options.publication, stop});
         const {laneDir, laneId} = context;
         const snapshotDigest = semanticDigest({acceptEventId: event.eventId, commits: event.payload.commits ?? {}});
         return {
-            evidence, laneDir, commits: declaredCommits(event),
+            evidence, laneDir, runner, stop, commits: declaredCommits(event),
             adapter: new GitAcceptanceAdapter({
-                files: nodeEffectFileSystem, clock, ids, runner: this.runner, actions: runtime.actions(context), target: runtime.target(context)
+                files: nodeEffectFileSystem, clock, ids, runner, actions: runtime.actions(context), target: runtime.target(context)
             }),
             cycle: (cycleId) => ({
                 laneDir, laneId, cycleId, snapshotDigest, policyVersion: event.policyVersion, runtimeContext: context
@@ -103,6 +105,7 @@ export class WatchAcceptApplier {
         }
         const bindings = this.options.bindings();
         requireIndependentReviewer(evidence, `${bindings.tmuxPrefix}-batch-${batchId}`);
+        requireIndependentAccount(evidence, laneDir);
         const baselines = acceptedSourceBaselines({pack, ...bindings});
         if (baselines === null) {
             throw new WatchAcceptRefusal('WATCH_ACCEPT_BASELINE_UNAVAILABLE', 'The accepted pack manifest is missing or changed.');
@@ -114,12 +117,13 @@ export class WatchAcceptApplier {
     }
 
     /** Acceptance is already durable here, so a failure is never reported as a refusal of it. */
-    private async publish({evidence: {event}, laneDir, commits, adapter, cycle}: AcceptCycle): Promise<WatchAcceptReport> {
+    private async publish({evidence: {event}, laneDir, commits, adapter, cycle, runner, stop}: AcceptCycle): Promise<WatchAcceptReport> {
         const {clock, ids} = this.options;
         try {
             return await publishAccepted({
                 laneDir, event, commits, repositories: this.options.repositories(), adapter, cycle, clock, ids,
-                cause: (repositoryId) => this.runner.cause(repositoryId)
+                cause: (repositoryId) => runner.cause(repositoryId),
+                containable: this.options.publication.containable ?? canContainRuns, stopping: () => stop?.aborted === true
             });
         } catch (error) {
             return acceptReport({eventId: event.eventId, batchId: event.payload.batch}, 'publication-pending',

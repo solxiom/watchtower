@@ -40,6 +40,8 @@ export interface DispatchAuthorizeRequest {
     readonly routesPath?: string;
     /** Instead of `routesPath`: evaluated for the preview and again under the lane lock. */
     readonly routes?: () => PreparedRoutes;
+    /** Throws when the write is no longer wanted. Called for the preview and again under the lane lock. */
+    readonly guard?: () => void;
     readonly expiresInHours: number;
     readonly apply: boolean;
 }

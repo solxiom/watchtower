@@ -12,13 +12,12 @@
  */
 import {existsSync} from 'node:fs';
 import {basename, dirname, isAbsolute, join, relative, sep} from 'node:path';
-import {DecisionEnvelopeError} from '../../../lane/coordinator/decisionEnvelopeErrors.js';
 import {
-    validateAuthoritativePredecessors, validateCurrentState, validatePredecessorEvidence
-} from '../../../lane/coordinator/decisionPredecessor.js';
+    DecisionEnvelopeError, validateAuthoritativePredecessors, validateCurrentState, validatePredecessorEvidence
+} from '../../../lane/coordinator/index.js';
 import {fileDigest, nodePackFileSystem, nodePackGitInspector} from '../../../pack/index.js';
 import {canonicalizePath} from '../../../paths/index.js';
-import {hasDuplicateJsonObjectKey} from '../../../schemaComposition/jsonDuplicateKeyDetector.js';
+import {hasDuplicateJsonObjectKey} from '../../../schemaComposition/index.js';
 import {WatchDispatchRefusal} from '../dispatch/watchDispatchContracts.js';
 import {packProvenance, type SubjectLane} from './acceptanceSubjects.js';
 import type {AcceptancePaths, AcceptanceSubjects, DispatchAuthorizeReason} from './dispatchAuthorizationContracts.js';

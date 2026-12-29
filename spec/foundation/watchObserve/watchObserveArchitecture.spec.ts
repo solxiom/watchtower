@@ -18,7 +18,7 @@ const EFFECT_IMPORTS = /import\s+(?:type\s+)?\{([^}]*)\}\s+from\s+'[^']*\/effect
 const DISPATCH_IMPORTS = /from\s+'\.\.\/dispatch\/([A-Za-z]+)\.js'/gu;
 const AUTHORITY = /EffectExecutor|WatchDispatcher|WatchAcceptApplier|DispatchAuthoriz|appendEffectPhase|acquireEffectLocks|nodeLaneMutationLock|CoordinatorQueue|CursorManager/u;
 const TMUX_MUTATION = /kill-(?:session|server|pane|window)|send-keys|new-session|respawn/u;
-const WRITE = /\b(?:writeFile|writeSync|appendFile|rename|unlink|rmSync|mkdirSync|openSync|createExclusive)/u;
+const WRITE = /\b(?:writeFile|writeSync|appendFile|rename|unlink|rmSync|mkdirSync|openSync|createExclusive|replaceLaneFile)/u;
 
 describe('lane observer authority boundary', () => {
     it('sees the modules it guards', () => {

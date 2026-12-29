@@ -6,8 +6,7 @@
  * parsed against a closed shape, bounded, and only ever displayed. Anything else
  * it returns is discarded.
  */
-import {isJsonObject} from '../../../schemaComposition/index.js';
-import {hasDuplicateJsonObjectKey} from '../../../schemaComposition/jsonDuplicateKeyDetector.js';
+import {hasDuplicateJsonObjectKey, isJsonObject} from '../../../schemaComposition/index.js';
 import type {WatchObserverModelProfile} from '../../../../contracts/watchObserver.js';
 import type {BatchEvidence} from './batchEvidence.js';
 import {

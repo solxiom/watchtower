@@ -13,9 +13,10 @@ import type {EffectClock, EffectIdFactory} from '../../../effect/index.js';
 import {
     remoteTracksCommit, upstreamRemote, type GitAcceptanceAdapter, type GitAcceptanceCycleContext
 } from '../../../gitAcceptance/index.js';
+import {PUBLISH_NO_CONTAINMENT, PUBLISH_UNCONTAINED} from './nonInteractivePublication.js';
 import {publicationPartialRecorded, recordPublicationPartial, type PendingPush} from './publicationPartialJournal.js';
 import {acceptReport, type WatchAcceptReport} from './watchAcceptContracts.js';
-import {acceptAttempts, acceptCycleId} from './watchAcceptHistory.js';
+import {acceptAttempts, acceptCycleId, mayStillPush} from './watchAcceptHistory.js';
 
 export const MAX_PUBLICATION_ATTEMPTS = 3;
 
@@ -31,6 +32,10 @@ export interface AcceptPublication {
     readonly ids: EffectIdFactory;
     /** Why a repository's last push failed, when the runner knows more than the effect journal. */
     readonly cause: (repositoryId: string) => string | null;
+    /** Whether this host can contain a push. */
+    readonly containable: () => boolean;
+    /** Whether the watcher is stopping, so that an interrupted push is no failure of the remote. */
+    readonly stopping: () => boolean;
 }
 
 interface Route {
@@ -51,7 +56,10 @@ export async function publishAccepted(input: AcceptPublication): Promise<WatchAc
     const pending = [...route.unroutable, ...failed];
     if (pending.length === 0) return acceptReport(subject, 'accepted');
     const detail = pending.map(({repositoryId, sha, reason}) => `${repositoryId}@${sha}: ${reason}`).join('; ');
-    if (failed.length > 0 && acceptAttempts(laneDir, event.eventId, 'publish-commits') < MAX_PUBLICATION_ATTEMPTS) {
+    // What is left of a push could still reach the remote, so only a person starts another.
+    const left = failed.some(({reason}) => reason === PUBLISH_UNCONTAINED || reason === PUBLISH_NO_CONTAINMENT);
+    const again = input.stopping() || acceptAttempts(laneDir, event.eventId, 'publish-commits') < MAX_PUBLICATION_ATTEMPTS;
+    if (failed.length > 0 && !left && again) {
         return acceptReport(subject, 'publication-pending', pending[0].reason, detail);
     }
     recordPublicationPartial(laneDir, event, pending, input);
@@ -75,7 +83,19 @@ async function routeCommits({repositories, commits}: AcceptPublication): Promise
 }
 
 /** The recorded acceptance is the proof of validity, so the adapter is told the set was validated. */
-async function push(input: AcceptPublication, {pushes}: Route): Promise<readonly PendingPush[]> {
+async function push(input: AcceptPublication, {pushes: all}: Route): Promise<readonly PendingPush[]> {
+    const pushable = input.containable();
+    const refusalOf = ({binding}: Route['pushes'][number]): string | null => !pushable ? PUBLISH_NO_CONTAINMENT
+        : mayStillPush(input.laneDir, input.event.eventId, binding.id) ? PUBLISH_UNCONTAINED : null;
+    const refused = all.flatMap((one) => {
+        const reason = refusalOf(one);
+        return reason === null ? [] : [{repositoryId: one.binding.id, sha: one.sha, reason}];
+    });
+    const pushes = all.filter(({binding}) => !refused.some(({repositoryId}) => repositoryId === binding.id));
+    return pushes.length === 0 ? refused : [...refused, ...await attemptPushes(input, pushes)];
+}
+
+async function attemptPushes(input: AcceptPublication, pushes: Route['pushes']): Promise<readonly PendingPush[]> {
     const attempt = acceptAttempts(input.laneDir, input.event.eventId, 'publish-commits') + 1;
     const commits = pushes.map(({binding, sha}) => ({repositoryId: binding.id, sha, expectedBase: '', expectedFiles: []}));
     const {repositoryResults} = await input.adapter.publishCommits(

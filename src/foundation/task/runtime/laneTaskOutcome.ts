@@ -29,8 +29,12 @@ export interface OutcomeInput {
     readonly reader: NvbRunOutputReader;
 }
 
-/** Map a started run's process outcome and bound stream to one typed result. */
+/** Map a started run's process outcome and bound stream to one typed result. The proof that it ended is passed on, never inferred. */
 export function interpretOutcome(input: OutcomeInput): LaneTaskRunResult {
+    return {...interpretProcess(input), ...input.outcome.ended === true ? {ended: true as const} : {}};
+}
+
+function interpretProcess(input: OutcomeInput): LaneTaskRunResult {
     const {actionId, binding, outcome, reader} = input;
     const events = reader.events;
     if (outcome.disposition === 'unavailable') {

@@ -21,12 +21,12 @@ npm install -g ./dist
 wt version --json
 ```
 
-Confirm **`cliVersion`** is **`0.1.7`** and matches `dist/package.json` after `nvb dist`.
+Confirm **`cliVersion`** is **`0.1.8`** and matches `dist/package.json` after `nvb dist`.
 `runtimeVersion` / `knowledgeVersion` in `wt version --json` reflect the **newest
 staged** copy under `${WATCHTOWER_DATA_HOME}` (often still **0.1.4** until a lane
-inits or upgrades with `--runtime=0.1.7`). The packaged targets are in
-`dist/runtime/manifest.json` and `dist/knowledge/manifest.json` (**0.1.7** on current
-`main`). Use **`0.1.7`** in the `--runtime=` flag below for new inits.
+inits or upgrades with `--runtime=0.1.8`). The packaged targets are in
+`dist/runtime/manifest.json` and `dist/knowledge/manifest.json` (**0.1.8** on current
+`main`). Use **`0.1.8`** in the `--runtime=` flag below for new inits.
 
 ## Prepare the control home
 
@@ -42,7 +42,7 @@ wt init <lane-slug> \
   --impl-pack=<path-to-pack> \
   --coordinator-routing=<path-to-routing.json> \
   --scope=<path-to-scope.json> \
-  --runtime=0.1.7
+  --runtime=0.1.8
 ```
 
 The `--runtime` value must equal the `runtimeVersion` field from `wt version
@@ -213,7 +213,7 @@ wt worker signal emit --workspace=/work/home --lane=my-lane --role=other \
 ```
 
 The lane's own `coordinator/launch-*.sh` copies do not contain this rule. It reaches an
-existing lane with `wt upgrade --lane=<slug> --to=0.1.7 --apply`.
+existing lane with `wt upgrade --lane=<slug> --to=0.1.8 --apply`.
 
 ### Let the lane start the next batch itself
 
@@ -256,13 +256,13 @@ Upstream Watchtower work for **`wt watch`** on M1 lanes is **complete on `main`*
 (see `docs/agent/briefs/README.md`). Close G0 on the operator machine:
 
 1. Rebuild and install globally **as `kavan`**: `nvb dist` then `npm install -g ./dist`.
-2. `wt version --json` — expect **`cliVersion` `0.1.7`**; stage runtime **0.1.7** with
-   any `wt init … --runtime=0.1.7 --dry-run` (or lane `wt upgrade --to=0.1.7 --apply`)
-   before counting on poll/dispatch catalog bytes from **0.1.7**.
+2. `wt version --json` — expect **`cliVersion` `0.1.8`**; stage runtime **0.1.8** with
+   any `wt init … --runtime=0.1.8 --dry-run` (or lane `wt upgrade --to=0.1.8 --apply`)
+   before counting on poll/dispatch catalog bytes from **0.1.8**.
 3. On an existing lane, smoke: `wt status --lane=<slug>` and one `wt watch` attach tick
    (dashboard + mechanical `WATCH_TICK`; not full MSP dispatch until Mediora G1).
-4. Upgrade lanes pinned below **0.1.7** when you need worker launch footers or the
-   latest poll catalog: `wt upgrade --lane=<slug> --to=0.1.7 --apply` after staging.
+4. Upgrade lanes pinned below **0.1.8** when you need worker launch footers or the
+   latest poll catalog: `wt upgrade --lane=<slug> --to=0.1.8 --apply` after staging.
 
 Before production **`wt watch`** on Mediora, also confirm:
 
@@ -300,7 +300,7 @@ read `accepts[].reason`, fix the cause, and append a corrected accept.
 The packaged `runtime-nvb/leaves/coordinatorWorkerEvent.sh` takes the same flags
 (without `wt worker event append`). It delegates to `wt` on PATH. The imported
 legacy `coordinator-worker-event.sh` guide is superseded by this command.
-For an existing lane, first stage the packaged 0.1.7 runtime and compatible
+For an existing lane, first stage the packaged 0.1.8 runtime and compatible
 knowledge manifest using the first-init procedure above (an accepted pack supports
-`wt init … --runtime=0.1.7 --dry-run`). Then preview `wt upgrade --lane=<slug>
---to=0.1.7` and apply with `--apply` to receive the dispatch footer.
+`wt init … --runtime=0.1.8 --dry-run`). Then preview `wt upgrade --lane=<slug>
+--to=0.1.8` and apply with `--apply` to receive the dispatch footer.

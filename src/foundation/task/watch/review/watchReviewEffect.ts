@@ -1,6 +1,10 @@
 /**
- * Reviewer tmux launch through CA-10's prepare/invoke/verify path (same envelope
- * discipline as implementer `dispatch-batch`, without a watch-dispatch capsule).
+ * Reviewer tmux launch through CA-10's lock, journal, envelope, and verify path.
+ *
+ * `EffectExecutor` needs a proposal and its capsule, and a review has neither: the
+ * implementer's handoff event is its authority. So this is the documented equivalent
+ * (`docs/spec/v1.md` §11.4). It keeps the executor's order: lane lock, replay fence,
+ * revalidation of everything the launch rests on, envelope, `prepared`, one task.
  */
 import {EffectExecutionError, type EffectOutcome, type EffectPlan} from '../../../../contracts/effects.js';
 import type {JsonObject} from '../../../../contracts/types.js';
@@ -10,8 +14,9 @@ import {
     resolveDeclaredAction, writeInvocationEnvelope, type EffectActionResolver, type EffectClock, type EffectFileSystem,
     type EffectIdFactory, type EffectTaskRunner
 } from '../../../effect/index.js';
-import {computeIdempotencyKey} from '../../../proposal/proposalIdempotency.js';
-import {semanticDigest} from '../../../schemaComposition/jsonCanonicalizer.js';
+import {reviewProposalId, type ReviewAttempt} from './reviewAttempts.js';
+import {computeIdempotencyKey} from '../../../proposal/index.js';
+import {semanticDigest} from '../../../schemaComposition/index.js';
 
 export const WATCH_AUTO_REVIEW_POLICY = 'watch-auto-review-v1';
 
@@ -22,13 +27,22 @@ export interface WatchReviewEffectDeps {
     readonly runner: EffectTaskRunner;
     readonly actions: EffectActionResolver;
     readonly target: PinnedTaskRuntimeTarget;
+    /** Judges the launch again under the lane lock; a refusal is thrown to the caller. */
+    readonly revalidate: () => Promise<void>;
 }
 
-export async function launchReviewerViaEffect(
-    context: LaneRuntimeContext, batchId: string, handoffEventId: string, parameters: JsonObject,
-    cycleId: string, attempt: number, deps: WatchReviewEffectDeps
-): Promise<EffectOutcome> {
-    const plan = buildReviewDispatchPlan(context, batchId, handoffEventId, parameters, cycleId, attempt, deps);
+export interface ReviewEffectRequest {
+    readonly context: LaneRuntimeContext;
+    readonly batchId: string;
+    readonly handoffEventId: string;
+    readonly parameters: JsonObject;
+    readonly cycleId: string;
+    readonly attempt: ReviewAttempt;
+}
+
+export async function launchReviewerViaEffect(request: ReviewEffectRequest, deps: WatchReviewEffectDeps): Promise<EffectOutcome> {
+    const {context} = request;
+    const plan = buildReviewDispatchPlan(request, deps);
     let lock;
     try {
         lock = acquireEffectLocks(context.laneDir, ['lane'], deps.files);
@@ -39,6 +53,7 @@ export async function launchReviewerViaEffect(
         const journal = readEffectJournal(context.laneDir, deps.files);
         const replayed = classifyReplay(journal, plan);
         if (replayed !== null) return replayed;
+        await deps.revalidate();
         const binding = deps.actions.resolveAction(plan.actionId);
         const envelope = writeInvocationEnvelope(
             {laneDir: context.laneDir, plan, binding, target: deps.target, lockId: lock.lockId, laneLockHeld: true}, deps
@@ -55,21 +70,14 @@ export async function launchReviewerViaEffect(
     }
 }
 
-export function reviewLaunchSucceeded(outcome: EffectOutcome): boolean {
-    if (outcome.status === 'applied') return true;
-    return outcome.status === 'replayed' && outcome.recordedOutcome.payload.phase === 'verified';
-}
-
+/** Its key names the handoff and the attempt only, so another route or session is not another attempt. */
 function buildReviewDispatchPlan(
-    context: LaneRuntimeContext, batchId: string, handoffEventId: string, parameters: JsonObject,
-    cycleId: string, attempt: number, deps: WatchReviewEffectDeps
+    {context, batchId, handoffEventId, parameters, cycleId, attempt}: ReviewEffectRequest, deps: WatchReviewEffectDeps
 ): EffectPlan {
     const declared = resolveDeclaredAction('dispatch-batch');
     const binding = deps.actions.resolveAction(declared.actionId);
-    const proposalId = `watch-review:${handoffEventId}:${attempt}`;
-    const session = typeof parameters.session === 'string' ? parameters.session : '';
-    const operation = typeof parameters.operation === 'string' ? parameters.operation : '';
-    const snapshotDigest = semanticDigest({handoffEventId, batchId, session, operation, attempt});
+    const proposalId = reviewProposalId(handoffEventId, attempt);
+    const snapshotDigest = semanticDigest({handoffEventId, batchId, operation: 'dispatch-reviewer', attempt});
     const targetIds = Object.freeze([batchId]);
     return Object.freeze({
         schemaVersion: 1 as const,

@@ -98,7 +98,7 @@ function taskCatalog(
         groups: jsonMap(collections.groups, groupCatalogEntry),
         handlers: jsonMap(collections.handlers, (handler) => handler),
         leaves: jsonMap(collections.leaves, (leaf) => leaf),
-        minimumRuntime: {cliVersion: '0.1.7', nodeVersion: '26.4.0'},
+        minimumRuntime: {cliVersion: '0.1.8', nodeVersion: '26.4.0'},
         profiles: profileMap(profiles),
         schemaVersion: 1,
         schemas: schemaCatalogMap(schemas),

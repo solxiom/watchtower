@@ -4,7 +4,7 @@
  * reviewer records and the endpoints; it contains no verdict and no launch profile.
  */
 import {isAbsolute, join, normalize} from 'node:path';
-import {hasDuplicateJsonObjectKey} from '../../../schemaComposition/jsonDuplicateKeyDetector.js';
+import {hasDuplicateJsonObjectKey} from '../../../schemaComposition/index.js';
 import {MAX_EXPIRY_HOURS, type AcceptancePaths, type AttestedEndpoint} from '../authorize/dispatchAuthorizationContracts.js';
 import {readOwnedLaneFile} from '../dispatch/ownedLaneFile.js';
 import {WatchDispatchRefusal} from '../dispatch/watchDispatchContracts.js';

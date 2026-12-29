@@ -1,10 +1,7 @@
 import type {StatusBatchPhase, StatusBatchProgress, StatusBatchView, WorkerEventRecord} from '../../contracts/index.js';
 import type {EffectJournalRecord} from '../../contracts/effects.js';
-import {computeReadySet} from '../scheduling/index.js';
-import {
-    governingLaunch, isUnresolved, verifiedAcceptances,
-    type StatusBatchEvidence, type StatusBatchGraph, type StatusBatchLaunch
-} from './statusBatchEvidence.js';
+import {computeReadySet, governingLaunch, isUnresolved, verifiedAcceptances, type BatchLaunch} from '../scheduling/index.js';
+import type {StatusBatchEvidence, StatusBatchGraph} from './statusBatchEvidence.js';
 
 /** One batch with the evidence behind its phase. */
 export interface StatusRolledBatch {
@@ -14,7 +11,7 @@ export interface StatusRolledBatch {
     readonly phase: StatusBatchPhase;
     readonly sinceEventId: string | null;
     readonly sinceAt: string | null;
-    readonly launch: StatusBatchLaunch | null;
+    readonly launch: BatchLaunch | null;
 }
 
 export interface StatusBatchRollupResult {
@@ -68,7 +65,7 @@ interface PhaseEvidence {
 
 type PhaseFacts = Pick<StatusRolledBatch, 'phase' | 'sinceEventId' | 'sinceAt'>;
 
-function phaseOf(batchId: string, launch: StatusBatchLaunch | null, evidence: PhaseEvidence): PhaseFacts {
+function phaseOf(batchId: string, launch: BatchLaunch | null, evidence: PhaseEvidence): PhaseFacts {
     const acceptance = evidence.accepted.get(batchId);
     if (acceptance !== undefined) return since('accepted', acceptance.eventId, acceptance.at);
     const event = latestEvent(evidence.events, batchId, launch);
@@ -83,7 +80,7 @@ function since(phase: StatusBatchPhase, sinceEventId: string | null, sinceAt: st
 }
 
 function latestEvent(events: readonly WorkerEventRecord[], batchId: string,
-    launch: StatusBatchLaunch | null): WorkerEventRecord | undefined {
+    launch: BatchLaunch | null): WorkerEventRecord | undefined {
     const from = launch === null || launch.phase === 'failed' ? Number.NEGATIVE_INFINITY : Date.parse(launch.startedAt);
     return events
         .filter(({at, payload}) => payload.batch === batchId && !(Date.parse(at) < from))

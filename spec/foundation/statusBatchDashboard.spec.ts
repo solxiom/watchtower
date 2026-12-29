@@ -3,7 +3,7 @@ import type {DispatchEdge} from '../../src/contracts/watchDispatchEdges.js';
 import type {EffectJournalRecord, EffectPhase} from '../../src/contracts/effects.js';
 import type {StatusWarningCode, WorkerEventRecord} from '../../src/contracts/index.js';
 import {StatusBatchDashboard} from '../../src/foundation/status/StatusBatchDashboard.js';
-import {reviewSessionName} from '../../src/foundation/status/statusBatchEvidence.js';
+import {reviewSessionName} from '../../src/foundation/observation/index.js';
 import {StatusEventProjection, type StatusBatchEvidence} from '../../src/foundation/status/index.js';
 import type {StatusLane} from '../../src/foundation/status/statusLaneTypes.js';
 

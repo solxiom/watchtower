@@ -1,7 +1,8 @@
 import type {StatusBatchWorker} from '../../contracts/index.js';
 import {isGuarding, latestEdge, type DispatchEdge, type GuardedRole} from '../../contracts/watchDispatchEdges.js';
 import {isWorkerTargetName} from '../../contracts/workerRoutes.js';
-import {batchSessionName, parseReviewSession, reviewHandoffToken, type StatusBatchEvidence} from './statusBatchEvidence.js';
+import {batchSessionName, parseReviewSession, reviewHandoffToken} from '../observation/index.js';
+import type {StatusBatchEvidence} from './statusBatchEvidence.js';
 import type {StatusRolledBatch} from './StatusBatchRollup.js';
 
 export interface StatusBatchWorkersInput {

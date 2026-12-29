@@ -14,7 +14,7 @@ import {nodeEffectFileSystem, readActiveRevision, readEffectJournal} from '../..
 import {readHoldDocument} from '../../../lane/coordinator/hold/index.js';
 import {nodeQueueFileSystem, readQueueDocument} from '../../../lane/coordinator/queue/index.js';
 import type {ValidationContext} from '../../../proposal/index.js';
-import {evaluateClaimConflict, registerBatchClaims} from '../../../scheduling/index.js';
+import {evaluateClaimConflict, isImplementerDispatchLaunch, registerBatchClaims} from '../../../scheduling/index.js';
 import {verifiedAcceptedTargets} from '../watchJournalReaders.js';
 import type {DispatchPack} from './watchDispatchPack.js';
 
@@ -79,7 +79,8 @@ export function overlayLiveState(capsule: ValidationContext, live: LiveStateInpu
 /** Phases of one idempotency key are appended in order, so its last record is its outcome. */
 function latestRecords(records: readonly EffectJournalRecord[], batchId: string): ReadonlyMap<string, EffectJournalRecord> {
     return new Map(records
-        .filter(({payload}) => payload.effect === 'dispatch-batch' && payload.targetIds.includes(batchId))
+        // A reviewer launch is the same effect; its fate is `reviewAttempts.ts`'s to judge.
+        .filter((record) => isImplementerDispatchLaunch(record) && record.payload.targetIds.includes(batchId))
         .map((record) => [record.payload.idempotencyKey, record]));
 }
 

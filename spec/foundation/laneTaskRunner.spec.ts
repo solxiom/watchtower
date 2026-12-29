@@ -234,6 +234,14 @@ describe('lane task runner typed outcomes', () => {
         expect(result.outcome === 'cancelled' && result.signal).toBe('SIGTERM');
     });
 
+    it('passes on the proof that a contained run ended, and never adds it', async () => {
+        for (const outcome of [{}, {exitCode: 1}, {disposition: 'cancelled' as const, signal: 'SIGTERM' as const}, {disposition: 'unavailable' as const}]) {
+            const proved = await harness({outcome: {...outcome, ended: true}}).runner.run(invocation({contained: true}));
+            const unproved = await harness({outcome}).runner.run(invocation({contained: true}));
+            expect([proved.ended, unproved.ended]).withContext(JSON.stringify(outcome)).toEqual([true, undefined]);
+        }
+    });
+
     it('refuses when the pinned runner cannot be executed', async () => {
         const {runner} = harness({lines: [], outcome: {disposition: 'unavailable', exitCode: null}});
         const result = await runner.run(invocation());

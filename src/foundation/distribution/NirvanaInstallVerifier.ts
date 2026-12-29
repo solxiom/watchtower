@@ -36,7 +36,7 @@ export class NirvanaInstallVerifier {
             });
             await this.verifyInstalledPackages(prefix, input.manifest);
             await this.files.assertNoEscapingSymlinks(prefix, input.sourceRoots);
-            await this.smoke(prefix, input.nodeCommand, workRoot);
+            await this.smoke(prefix, input.nodeCommand, workRoot, input.manifest.watchtower.version);
             if (input.keepPrefix) return prefix;
             return '<verified-and-removed>';
         } finally {
@@ -116,7 +116,7 @@ export class NirvanaInstallVerifier {
         }
     }
 
-    private async smoke(prefix: string, nodeCommand: string, home: string): Promise<void> {
+    private async smoke(prefix: string, nodeCommand: string, home: string, version: string): Promise<void> {
         const cliPath = path.join(prefix, 'lib', 'node_modules', 'watchtower', 'bin', 'wt.js');
         const output = await this.processes.run({
             command: nodeCommand,
@@ -126,7 +126,7 @@ export class NirvanaInstallVerifier {
             phase: 'verify',
             failureReason: 'RELOCATION_FAILED'
         });
-        if (!output.includes('"cliVersion":"0.1.7"')) {
+        if (!output.includes(`"cliVersion":${JSON.stringify(version)}`)) {
             throw new NirvanaClosureError('RELOCATION_FAILED', 'verify', cliPath, 'Relocated CLI smoke returned unexpected output.');
         }
         const schemaPath = path.join(prefix, 'lib', 'node_modules', 'watchtower', 'runtime-nvb', 'nvb-manifest.json');

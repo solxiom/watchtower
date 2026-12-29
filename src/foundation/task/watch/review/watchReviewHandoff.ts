@@ -5,6 +5,8 @@ import {nodeEffectFileSystem} from '../../../effect/index.js';
 export interface ReviewHandoffCandidate {
     readonly batchId: string;
     readonly handoffEventId: string;
+    /** The session that handed off. */
+    readonly implementerSession: string;
 }
 
 /** Batches whose latest implementer verdict is `handoff` and have no governing reviewer accept/reject after it. */
@@ -30,6 +32,6 @@ export function batchesAwaitingReview(laneDir: string, laneId: string): readonly
     }
     return [...byBatch.entries()]
         .filter(([, {handoff, settledAfter}]) => handoff !== null && !settledAfter)
-        .map(([batchId, {handoff}]) => ({batchId, handoffEventId: handoff!.eventId}))
+        .map(([batchId, {handoff}]) => ({batchId, handoffEventId: handoff!.eventId, implementerSession: handoff!.payload.session}))
         .sort((left, right) => left.batchId.localeCompare(right.batchId));
 }

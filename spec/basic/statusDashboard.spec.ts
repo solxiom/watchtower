@@ -40,7 +40,7 @@ describe('wt status operator dashboard', () => {
 
     function record(effect: 'dispatch-batch' | 'record-acceptance', batchId: string, phases: readonly EffectPhase[]): void {
         const plan = {laneId: LANE_ID, cycleId: 'cycle', proposalId: 'proposal', policyVersion: 'v1', effect, actionId: 'action',
-            idempotencyKey: `${effect}:${batchId}`, preconditionDigest: 'digest', targetIds: [batchId]} as unknown as EffectPlan;
+            idempotencyKey: `${effect}:${batchId}`, preconditionDigest: 'digest', targetIds: [batchId], parameters: {}} as unknown as EffectPlan;
         for (const phase of phases) {
             const {nextSequence} = readEffectJournal(laneDir, nodeEffectFileSystem);
             appendEffectPhase(laneDir, plan, phase, phase, nextSequence,

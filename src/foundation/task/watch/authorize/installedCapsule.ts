@@ -1,5 +1,5 @@
 /** The capsule a lane already holds, and whether a repeated request may keep its bytes. */
-import {parseAuthorizationCapsule} from '../../../index/assembly/IndexBuildAuthorizationSource.js';
+import {parseAuthorizationCapsule} from '../../../index/assembly/index.js';
 import {readOwnedLaneFile} from '../dispatch/ownedLaneFile.js';
 import {WATCH_DISPATCH_CAPSULE_PATH} from '../dispatch/watchDispatchAuthority.js';
 import {composeCapsule, type CapsuleInput} from './dispatchCapsule.js';

@@ -10,6 +10,8 @@ import type {JsonValue} from '../../../../src/contracts/types.js';
 import {parseLaneAdvanceConfig} from '../../../../src/foundation/parsing/index.js';
 import {AdvancePreparation} from '../../../../src/foundation/task/watch/advance/AdvancePreparation.js';
 import {readAdvancePause} from '../../../../src/foundation/task/watch/advance/advancePause.js';
+import {launchHold} from '../../../../src/foundation/task/watch/advance/launchHold.js';
+import {UnpublishedAccepts} from '../../../../src/foundation/task/watch/accept/unpublishedAccepts.js';
 import {LaneAdvanceStage} from '../../../../src/foundation/task/watch/advance/LaneAdvanceStage.js';
 import {WatchDispatchAuthorizer} from '../../../../src/foundation/task/watch/authorize/WatchDispatchAuthorizer.js';
 import type {DispatchPack} from '../../../../src/foundation/task/watch/dispatch/watchDispatchPack.js';
@@ -54,8 +56,14 @@ export class AdvanceLane {
     readonly passes: ObservedPass[] = [];
     settings: Record<string, string> = ON;
     pack: DispatchPack;
-    /** Runs after the authorization was written, before the stage reads the pause again. */
+    /** Runs between the preview of an authorization and the plan made under the lane lock. */
     afterAuthorize: () => void = () => undefined;
+    /** Runs before the policy and the acceptance records are read. */
+    beforeAuthorize: () => void = () => undefined;
+    /** Runs between the dispatcher's first check and its lane lock. */
+    duringDispatch: () => void = () => undefined;
+    /** Runs after the dispatcher read the route and before its lane lock. */
+    bindingsRead: () => void = () => undefined;
     private readonly stage: LaneAdvanceStage;
 
     constructor() {
@@ -112,10 +120,12 @@ export class AdvanceLane {
     }
 
     /** Journals a launch of one batch through the accepted effect writer. */
-    phases(batchId: string, phases: readonly ('prepared' | 'attempted' | 'verified' | 'failed')[]): void {
-        const plan = {...planFor(`dispatch-${batchId}`), laneId: LANE, effect: 'dispatch-batch' as const, targetIds: [batchId]};
+    phases(
+        batchId: string, phases: readonly ('prepared' | 'attempted' | 'verified' | 'failed')[], effect: 'dispatch-batch' | 'record-acceptance' = 'dispatch-batch'
+    ): void {
+        const plan = {...planFor(`${effect}-${batchId}`), laneId: LANE, effect, targetIds: [batchId]};
         const from = this.accept.journal().length;
-        phases.forEach((phase, index) => { appendPhase(this.laneDir, plan, phase, from + index, `${batchId}-${index}`); });
+        phases.forEach((phase, index) => { appendPhase(this.laneDir, plan, phase, from + index, `${effect}-${batchId}-${index}`); });
     }
 
     /** A reviewer accepts B1 with one real commit. */
@@ -125,11 +135,15 @@ export class AdvanceLane {
 
     advance(apply = true): LaneAdvanceStage {
         const bindings = {packRepositoryRoot: this.accept.lane.repo};
+        const unpublished = new UnpublishedAccepts(this.laneDir, () => [{id: 'repo', path: this.accept.lane.repo, branch: 'main'}]);
         return new LaneAdvanceStage({
             config: () => parseLaneAdvanceConfig(this.settings), pause: () => readAdvancePause(this.laneDir),
             hasAcceptedBatch: () => verifiedAcceptedTargets(this.laneDir).size > 0, phase: (batchId) => readDispatchPhase(this.laneDir, batchId),
+            unpublished: () => unpublished.read(),
             preparation: new AdvancePreparation({
-                laneDir: this.laneDir, apply, packRepositoryRoot: () => bindings.packRepositoryRoot, authorizer: async () => this.authorizer(),
+                laneDir: this.laneDir, apply, pause: () => readAdvancePause(this.laneDir),
+                config: () => parseLaneAdvanceConfig(this.settings), readySet: this.readiness,
+                packRepositoryRoot: () => bindings.packRepositoryRoot, authorizer: async () => { this.beforeAuthorize(); return this.authorizer(); },
                 drift: async () => this.drift
             })
         });
@@ -137,19 +151,44 @@ export class AdvanceLane {
 
     drift: string | null = null;
 
+    dependencies: PackGraph['dependencies'] = [{batchId: 'B2', dependsOnBatchId: 'B1'}];
+
+    /** Adds B3, already running, and B4, which waits for it. */
+    addSecondLine(): void {
+        const batch = this.pack.batches.get('B1');
+        if (batch === undefined) throw new Error('The fixture has no B1.');
+        this.pack = this.accept.pack = {
+            ...this.pack, batches: new Map([...this.pack.batches, ...['B3', 'B4'].map((id) => [id, {...batch, id, title: id}] as const)]),
+            claims: [...this.pack.claims, ...['B3', 'B4'].map((batchId) => ({...this.pack.claims[0], batchId}))]
+        };
+        this.dependencies = [...this.dependencies, {batchId: 'B4', dependsOnBatchId: 'B3'}];
+        this.phases('B3', ['prepared', 'attempted', 'verified']);
+    }
+
+    /** What another process journals when it records the acceptance of a batch. */
+    acceptElsewhere(batchId: string): void {
+        this.phases(batchId, ['prepared', 'attempted', 'verified'], 'record-acceptance');
+    }
+
     async run() {
         return await new ForegroundWatchMechanicalCycle({
             context: () => this.accept.context, packRevision: async () => 'seal-1', runner: {run: packagedScan}, acceptor: this.accept.applier(),
             readySet: {project: async () => this.ready()}, clock: fixedClock(), ids: countingIds('watch'), advance: this.stage,
-            dispatcher: this.accept.lane.dispatcher({pack: async () => this.pack}),
+            dispatcher: this.accept.lane.dispatcher({
+                bindings: () => { this.bindingsRead(); return this.accept.lane.bindings(); },
+                readySet: this.readiness, pack: async () => { this.duringDispatch(); return this.pack; },
+                hold: () => launchHold({config: () => parseLaneAdvanceConfig(this.settings), pause: () => readAdvancePause(this.laneDir)})
+            }),
             observer: {afterPass: (pass) => { this.passes.push(pass); return null; }}
         }).run(new AbortController().signal);
     }
 
+    private readonly readiness = {open: async () => () => this.ready()};
+
     ready() {
         return summarizeReadySet({
             batchIndex: [...this.pack.batches.values()] as unknown as PackGraph['batchIndex'],
-            dependencies: [{batchId: 'B2', dependsOnBatchId: 'B1'}], repositoryClaims: this.pack.claims
+            dependencies: this.dependencies, repositoryClaims: this.pack.claims
         }, {laneId: LANE, laneDir: this.laneDir});
     }
 

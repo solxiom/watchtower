@@ -13,6 +13,8 @@ import type {WorkerRoute} from '../../../../src/contracts/workerRoutes.js';
 import {nodeEffectFileSystem, readEffectJournal} from '../../../../src/foundation/effect/index.js';
 import {fileDigest} from '../../../../src/foundation/pack/index.js';
 import {compileSchemaValidator} from '../../../../src/foundation/task/runtime/laneTaskSchemaValidation.js';
+import type {DispatchLaneBindings} from '../../../../src/foundation/task/watch/dispatch/watchLaneBindings.js';
+import {UNEVALUATED_READY_GATES, type WatchReadySummary} from '../../../../src/foundation/task/watch/watchMechanicalContracts.js';
 import {WatchDispatcher, type WatchDispatcherOptions} from '../../../../src/foundation/task/watch/dispatch/WatchDispatcher.js';
 import type {DispatchPack} from '../../../../src/foundation/task/watch/dispatch/watchDispatchPack.js';
 import {RUNTIME_TARGET, bindingFor, countingIds, fixedClock, resolverFor, runtimeContext} from '../../effect/support/effectFixtures.js';
@@ -97,6 +99,7 @@ export class DispatchLane {
     packFile(path: string): string { return join(this.repo, 'pack', path); }
 
     write(path: string, content: string, mode = 0o644): void {
+        mkdirSync(this.laneDir, {recursive: true, mode: 0o700});
         mkdirSync(dirname(path), {recursive: true});
         writeFileSync(path, content);
         chmodSync(path, mode);
@@ -123,18 +126,23 @@ export class DispatchLane {
         return readEffectJournal(this.laneDir, nodeEffectFileSystem).records.map(({payload}) => payload.phase);
     }
 
+    bindings(): DispatchLaneBindings {
+        return {
+            tmuxPrefix: 'msp', packRepositoryRoot: this.repo, packPath: 'pack', packRoot: join(this.repo, 'pack'),
+            checkouts: new Map([['repo', this.repo]])
+        };
+    }
+
     dispatcher(overrides: Partial<WatchDispatcherOptions> = {}): WatchDispatcher {
         const schema = compileSchemaValidator(JSON.parse(readFileSync(SCHEMA, 'utf8')) as Record<string, unknown>);
         return new WatchDispatcher({
             pack: async () => this.pack, runner: this.runner, clock: fixedClock(), ids: countingIds(),
-            bindings: () => ({
-                tmuxPrefix: 'msp', packRepositoryRoot: this.repo, packPath: 'pack', packRoot: join(this.repo, 'pack'),
-                checkouts: new Map([['repo', this.repo]])
-            }),
+            bindings: () => this.bindings(),
             runtime: {
                 target: () => RUNTIME_TARGET, actions: () => resolverFor(bindingFor('dispatch-batch')),
                 accepts: (_context, parameters) => schema?.validate(parameters) === true
             },
+            readySet: {open: async () => () => onlyCandidate('B1')},
             sessions: async () => {
                 if (this.tmux === null) throw new Error('Tmux session observation exited with code 1.');
                 return this.tmux;
@@ -144,6 +152,10 @@ export class DispatchLane {
     }
 
     dispatch(overrides: Partial<WatchDispatcherOptions> = {}, batchId = 'B1') {
-        return this.dispatcher(overrides).dispatch(batchId, this.context);
+        return this.dispatcher({readySet: {open: async () => () => onlyCandidate(batchId)}, ...overrides}).dispatch(batchId, this.context);
     }
+}
+
+export function onlyCandidate(batchId: string): WatchReadySummary {
+    return {classification: 'unique', pending: 1, candidateBatchIds: [batchId], inFlight: [], unevaluated: UNEVALUATED_READY_GATES};
 }

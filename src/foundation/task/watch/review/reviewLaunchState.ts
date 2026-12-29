@@ -1,7 +1,8 @@
-import {readFileSync, writeFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {buildLaneFilePath} from '../../../paths/index.js';
-import {unboundReviewSessionName} from '../../../status/statusBatchEvidence.js';
+import {unboundReviewSessionName} from '../../../observation/index.js';
 import {nodeLaneMutationLock} from '../../../lane/coordinator/queue/index.js';
+import {replaceLaneFile} from '../replaceLaneFile.js';
 import {readReviewerRoute} from './readReviewerRoute.js';
 
 const RELATIVE = 'state/review-auto-launch.json';
@@ -36,7 +37,7 @@ export function recordLaunchedHandoff(laneDir: string, batchId: string, handoffE
             schemaVersion: 1, byBatch: {...current.byBatch, [batchId]: handoffEventId},
             sessionByBatch: {...current.sessionByBatch, [batchId]: session}
         };
-        writeFileSync(buildLaneFilePath(laneDir, RELATIVE), `${JSON.stringify(next)}\n`, 'utf8');
+        replaceLaneFile(laneDir, RELATIVE, next);
     });
 }
 

@@ -56,7 +56,8 @@ export async function invokeAndVerify(input: CommitSequenceInput, deps: CommitSe
             invocationEnvelope: envelope.path, cancellation: input.cancellation
         });
         const verification = verifyEffectPostconditions(plan, run);
-        records.push(journal(laneDir, plan, verification.status, verification.detail, sequence += 1, deps));
+        records.push(journal(
+            laneDir, plan, verification.status, verification.detail, sequence += 1, deps, run.ended === true ? {ended: true} : {}));
         outcome = verification.status === 'verified'
             ? {status: 'applied', plan, runResult: run, journal: records}
             : verification.status === 'uncertain'
@@ -98,9 +99,9 @@ function spendEnvelope(
 
 function journal(
     laneDir: string, plan: EffectPlan, phase: Parameters<typeof appendEffectPhase>[2],
-    detail: string, sequence: number, deps: CommitSequenceDeps
+    detail: string, sequence: number, deps: CommitSequenceDeps, evidence: {readonly ended?: true} = {}
 ): EffectJournalRecord {
-    return appendEffectPhase(laneDir, plan, phase, detail, sequence, deps);
+    return appendEffectPhase(laneDir, plan, phase, detail, sequence, deps, evidence);
 }
 
 /** Best-effort terminal append, used only on a path that is already failing. */

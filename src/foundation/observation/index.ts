@@ -14,3 +14,6 @@ export {
     readProcessStartIdentity
 } from './processIdentity.js';
 export type {ProcessIdentity, ProcessLiveness} from './processIdentity.js';
+export {
+    batchSessionName, parseReviewSession, reviewHandoffToken, reviewSessionName, unboundReviewSessionName
+} from './workerSessionNames.js';

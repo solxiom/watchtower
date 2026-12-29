@@ -12,8 +12,7 @@ import {
     type WorkerAgentSignalRecordV1, type WorkerSignalCursorV1
 } from '../../../contracts/workerSignals.js';
 import {nodeEffectFileSystem} from '../../effect/index.js';
-import {canonicalJson} from '../../schemaComposition/index.js';
-import {hasDuplicateJsonObjectKey} from '../../schemaComposition/jsonDuplicateKeyDetector.js';
+import {canonicalJson, hasDuplicateJsonObjectKey} from '../../schemaComposition/index.js';
 import {appendWorkerJournalLine, replaceWorkerStateFile, withWorkerJournalLock, type WorkerJournal} from '../workerEvents/index.js';
 
 const MAX_JOURNAL_BYTES = 8 * 1024 * 1024;
@@ -29,7 +28,7 @@ export async function withSignalLock<T>(laneDir: string, run: () => T): Promise<
     return await withWorkerJournalLock(laneDir, run, JOURNAL);
 }
 
-export function readSignals(laneDir: string): readonly WorkerAgentSignalRecordV1[] {
+function readSignals(laneDir: string): readonly WorkerAgentSignalRecordV1[] {
     const read = nodeEffectFileSystem.readText(join(laneDir, WORKER_AGENT_SIGNAL_JOURNAL_PATH), MAX_JOURNAL_BYTES);
     if (read.kind === 'missing') return [];
     if (read.kind !== 'text' || (read.text !== '' && !read.text.endsWith('\n'))) return corrupt();
@@ -39,11 +38,15 @@ export function readSignals(laneDir: string): readonly WorkerAgentSignalRecordV1
     return records;
 }
 
-/** Call under the lock, so that the journal and its cursor belong together. */
+/**
+ * Refuses a journal shorter than its cursor proves. It needs no lock, but it
+ * does need this order: an emitter writes the journal first, so a cursor read before the
+ * journal can never be ahead of a healthy one.
+ */
 export function readSettledSignals(laneDir: string): readonly WorkerAgentSignalRecordV1[] {
-    const records = readSignals(laneDir);
     const read = nodeEffectFileSystem.readText(join(laneDir, WORKER_AGENT_SIGNAL_CURSOR_PATH), MAX_CURSOR_BYTES);
     const cursor = read.kind === 'text' ? parseWorkerSignalCursor(read.text) : null;
+    const records = readSignals(laneDir);
     return cursor !== null && cursor.nextSequence > records.length ? corrupt() : records;
 }
 

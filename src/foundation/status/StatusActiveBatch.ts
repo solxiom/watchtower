@@ -1,5 +1,5 @@
 import type {StatusActiveBatchView, StatusBatchPhase, StatusBatchWorker} from '../../contracts/index.js';
-import {isUnresolved} from './statusBatchEvidence.js';
+import {isUnresolved} from '../scheduling/index.js';
 import type {StatusRolledBatch} from './StatusBatchRollup.js';
 
 const IN_FLIGHT: ReadonlySet<StatusBatchPhase> = new Set<StatusBatchPhase>(['dispatched', 'handoff', 'review', 'blocked']);

@@ -11,7 +11,11 @@ export const WATCH_DISPATCH_REASONS = [
     'WATCH_DISPATCH_AUTHORIZATION_MISMATCH',
     'WATCH_DISPATCH_ROUTE_MISSING',
     'WATCH_DISPATCH_ROUTE_INVALID',
+    'WATCH_DISPATCH_ROUTE_PROFILE_MISMATCH',
     'WATCH_DISPATCH_ENDPOINT_NOT_ADMITTED',
+    // Found under the lane lock: what this pass had judged no longer holds.
+    'WATCH_DISPATCH_READY_SET_CHANGED',
+    'WATCH_DISPATCH_ROUTE_CHANGED',
     'WATCH_DISPATCH_TARGET_INVALID',
     'WATCH_DISPATCH_RUNTIME_UNSUPPORTED',
     'WATCH_DISPATCH_BASELINE_DRIFT',
@@ -22,6 +26,11 @@ export const WATCH_DISPATCH_REASONS = [
     'WATCH_DISPATCH_RECOVERED',
     'WATCH_DISPATCH_UNRESOLVED'
 ] as const;
+
+/** The lane moved on while a launch was prepared. Nothing is wrong; the next pass decides again. */
+export function wasOvertaken(reason: string): boolean {
+    return reason === 'WATCH_DISPATCH_READY_SET_CHANGED' || reason === 'WATCH_DISPATCH_ROUTE_CHANGED' || reason === 'ADVANCE_STATE_CHANGED';
+}
 
 export type WatchDispatchReason = typeof WATCH_DISPATCH_REASONS[number];
 

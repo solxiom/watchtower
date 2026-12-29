@@ -14,15 +14,16 @@ import type {EffectOutcome} from '../../../../contracts/effects.js';
 import type {ProposalValidationResult} from '../../../../contracts/proposals.js';
 import type {LaneRuntimeContext, LaneTaskRunResult} from '../../../../contracts/taskRuntime.js';
 import type {JsonObject} from '../../../../contracts/types.js';
+import type {WorkerRoute} from '../../../../contracts/workerRoutes.js';
 import {
     EffectExecutor, nodeEffectFileSystem, type EffectClock, type EffectIdFactory, type EffectTaskRunner
 } from '../../../effect/index.js';
 import {validateProposalShape, type ValidationContext} from '../../../proposal/index.js';
 import {canonicalJson} from '../../../schemaComposition/index.js';
+import {requireUniqueCandidate, type ReadySetReader} from '../WatchReadySetProjection.js';
 import {verifiedAcceptedTargets} from '../watchJournalReaders.js';
-import {
-    readDispatchAuthorization, readWorkerRoute, requireAdmittedEndpoint, type WatchDispatchAuthorization
-} from './watchDispatchAuthority.js';
+import {readSpendableRoute} from './endpointProfiles.js';
+import {readDispatchAuthorization, type WatchDispatchAuthorization} from './watchDispatchAuthority.js';
 import {WatchDispatchRefusal, dispatchReport, type WatchDispatchReport} from './watchDispatchContracts.js';
 import {judgeDispatch, requireValid, type DispatchJudgement} from './watchDispatchJudgement.js';
 import {workerLaunchParameters, workerSessionName, type PinnedDispatchRuntime} from './watchDispatchLaunch.js';
@@ -38,6 +39,10 @@ export interface WatchDispatcherOptions {
     readonly runner: EffectTaskRunner;
     readonly clock: EffectClock;
     readonly ids: EffectIdFactory;
+    /** Why nothing may be launched now. Read again under the lane lock, where its answer binds. */
+    readonly hold?: () => WatchDispatchRefusal | null;
+    /** The pack's graph, loaded before the lane lock and judged against the journals under it. */
+    readonly readySet: {open(): Promise<ReadySetReader>};
     /** Observes tmux for the recovery of an unproven launch; the real tmux by default. */
     readonly sessions?: SessionLister;
 }
@@ -47,6 +52,7 @@ interface Admitted {
     readonly state: ValidationContext;
     readonly validation: ProposalValidationResult;
     readonly parameters: JsonObject;
+    readonly route: WorkerRoute;
 }
 
 export class WatchDispatcher {
@@ -63,6 +69,7 @@ export class WatchDispatcher {
                 const session = workerSessionName(bindings().tmuxPrefix, batchId);
                 return await recoverDispatch(batchId, session, context, {sessions, clock, ids});
             }
+            this.requireLaunchable();
             const pack = this.pack ??= await this.options.pack();
             return await this.apply(batchId, context, pack, await this.admit(batchId, context, pack));
         } catch (error) {
@@ -71,12 +78,17 @@ export class WatchDispatcher {
         }
     }
 
+    /** Not asked before a recovery, which launches nothing. */
+    private requireLaunchable(): void {
+        const refusal = this.options.hold?.() ?? null;
+        if (refusal !== null) throw refusal;
+    }
+
     /** Every refusal here precedes the lane lock and the first journal record. */
     private async admit(batchId: string, context: LaneRuntimeContext, pack: DispatchPack): Promise<Admitted> {
         const {laneDir, laneId} = context;
         const authorization = readDispatchAuthorization(laneDir, laneId, batchId);
-        const route = readWorkerRoute(laneDir, batchId);
-        requireAdmittedEndpoint(route, authorization.state);
+        const route = readSpendableRoute(laneDir, batchId, authorization.state);
         const bindings = this.options.bindings();
         const parameters = workerLaunchParameters({batchId, route, pack, ...bindings});
         if (!this.options.runtime.accepts(context, parameters)) {
@@ -89,7 +101,7 @@ export class WatchDispatcher {
             pack, batchId, acceptedBatchIds: verifiedAcceptedTargets(laneDir), ...bindings
         });
         if (drift !== null) throw new WatchDispatchRefusal('WATCH_DISPATCH_BASELINE_DRIFT', drift);
-        return {authorization, state, validation, parameters};
+        return {authorization, state, validation, parameters, route};
     }
 
     private judge(
@@ -103,8 +115,9 @@ export class WatchDispatcher {
     private async apply(
         batchId: string, context: LaneRuntimeContext, pack: DispatchPack, admitted: Admitted
     ): Promise<WatchDispatchReport> {
-        const {authorization, state, validation, parameters} = admitted;
+        const {authorization, state, validation, parameters, route} = admitted;
         const {runtime, clock, ids} = this.options;
+        const ready = await this.options.readySet.open();
         const launch = observedRunner(this.options.runner);
         const executor = new EffectExecutor({
             files: nodeEffectFileSystem, clock, ids, runner: launch.runner,
@@ -114,7 +127,10 @@ export class WatchDispatcher {
             laneDir: context.laneDir, cycleId: authorization.proposal.cycleId, proposal: authorization.proposal,
             validation, currentState: state, parameters, runtimeContext: context,
             revalidate: () => {
+                this.requireLaunchable();
+                requireUniqueCandidate(batchId, ready);
                 const next = authorization.reread();
+                requireSameRoute(route, readSpendableRoute(context.laneDir, batchId, next.state));
                 const judged = this.judge(next.proposal, next.state, batchId, context, pack);
                 return {state: judged.state, result: sameProposal(authorization, next.proposal) ? judged.validation : CHANGED};
             }
@@ -127,6 +143,11 @@ const CHANGED: ProposalValidationResult = Object.freeze({
     valid: false, warnings: [],
     errors: [{code: 'PROPOSAL_EVIDENCE_DRIFT' as const, subject: 'proposal', message: 'the capsule changed while the dispatch was prepared'}]
 });
+
+function requireSameRoute(admitted: WorkerRoute, current: WorkerRoute): void {
+    if (canonicalJson({...admitted}) === canonicalJson({...current})) return;
+    throw new WatchDispatchRefusal('WATCH_DISPATCH_ROUTE_CHANGED', `The route of ${current.batchId} changed while its launch was prepared.`);
+}
 
 function sameProposal(authorization: WatchDispatchAuthorization, next: unknown): boolean {
     return canonicalJson(JSON.parse(JSON.stringify(validateProposalShape(next))))

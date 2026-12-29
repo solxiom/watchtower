@@ -49,6 +49,7 @@ export interface LaneTaskPlanInput {
     readonly invocationEnvelope: string | undefined;
     readonly cancellation: AbortSignal | undefined;
     readonly withoutTerminal?: boolean;
+    readonly contained?: boolean;
     readonly onStdoutLine: (line: string) => void;
 }
 
@@ -73,6 +74,7 @@ export function planLaneTaskInvocation(input: LaneTaskPlanInput): RuntimeProcess
         environment: input.environment,
         cancellation: input.cancellation,
         withoutTerminal: input.withoutTerminal,
+        contained: input.contained,
         killSignal: CANCELLATION_SIGNAL,
         onStdoutLine: input.onStdoutLine
     };

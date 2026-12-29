@@ -1,6 +1,7 @@
 # Implementation brief — unattended lane advance after accept (authorize + dispatch + publication)
 
-**Status:** Implemented, awaiting review  
+**Status:** Implemented; review of 2026-12-29 rejected it, fixes await re-review\
+**Scope amendment (2026-12-29):** (1) By decision of the operator, session closing (§G and the value `on` of `WATCH_LANE_AUTO_CLOSE_WORKERS`) is not part of this brief. It moved to [WATCHTOWER-WATCH-CLOSE-WORKERS-05.md](WATCHTOWER-WATCH-CLOSE-WORKERS-05.md). (2) `WATCH_LANE_PACK_DRIFT_POLICY` decides only whether an authorization is written over drift. The dispatch gate refuses drift under every value, so `attention` warns and prepares but does not launch (§E).\
 **Repository:** `/home/kavan/Projects/watchtower` only  
 **Task ID:** `WATCHTOWER-WATCH-LANE-AUTO-ADVANCE-04`  
 **Owner pain:** After reviewer **accept**, operators expect **`wt watch`** to **advance the sealed pack** — publication settles, **next batch becomes uniquely ready**, **dispatch is authorized**, **implementer tmux starts** — without manual `dispatch authorize`, route edits, or coordinator chat. Today accept can succeed in the journal while the lane sits **idle**, observer **`verdict: ok`**, and **`ready next: MSP-N+1`** only appears on **`wt status`** for humans.  
@@ -49,7 +50,7 @@ With **04** enabled on a lane:
 | `WATCH_LANE_AUTO_AUTHORIZE` | `on` when advance on | Compose + apply capsule for **next ready batch** |
 | `WATCH_LANE_AUTO_ROUTES` | `on` when advance on | Merge worker + reviewer routes for target batch |
 | `WATCH_LANE_AUTO_DISPATCH` | `on` when advance on | M0 dispatch after authorize in same pass |
-| `WATCH_LANE_AUTO_CLOSE_WORKERS` | `off` | `on` runs **session close** effect for **accepted** batch workers after advance (idempotent) |
+| `WATCH_LANE_AUTO_CLOSE_WORKERS` | `off` | Reserved, only `off` is accepted; closing sessions is brief **05** (see the scope amendment) |
 | `WATCH_LANE_PUBLISH_NON_INTERACTIVE` | `on` | Refuse/block sync git that prompts; surface **`WATCH_PUBLISH_INTERACTIVE_BLOCKED`** |
 | `WATCH_LANE_PACK_DRIFT_POLICY` | `attention` | `block` \| `attention` \| `ignore` for **`IMPLEMENTATION_PACK_DRIFT`** in ready-set (document tradeoffs) |
 
@@ -133,7 +134,7 @@ After **verified record-acceptance** for batch **N**:
 
 - Remove **N** from **inFlight** for dispatch purposes.
 - Re-run ready-set evaluation so **N+1** can appear in **`candidateBatchIds`**.
-- **`baseline-drift`:** when `WATCH_LANE_PACK_DRIFT_POLICY=attention`, allow unique ready with warning in **`advance.warnings`**; when **`block`**, emit **`LIFECYCLE_ADVANCE_PACK_DRIFT`** (operator must re-seal or acknowledge).
+- **`baseline-drift`:** when `WATCH_LANE_PACK_DRIFT_POLICY=attention`, authorize the unique ready batch with a warning in **`advance.warnings`**, while the dispatch gate still refuses the launch; when **`block`**, emit **`LIFECYCLE_ADVANCE_PACK_DRIFT`** (operator must re-seal or acknowledge).
 
 ### F. Observer integration (**02** extension)
 
@@ -150,11 +151,9 @@ New rule codes (non-authoritative, **attention**):
 
 **Forbidden:** observer calling authorize API directly; must observe **`advance`** report from mechanical stage.
 
-### G. Worker session hygiene (optional flag)
+### G. Worker session hygiene
 
-When **`WATCH_LANE_AUTO_CLOSE_WORKERS=on`**, after accept settled for **N**, invoke existing tmux close / coordinator close script via **effect** (catalog task) for **N**'s implementer+reviewer sessions — **idempotent**, **never** kill on reject.
-
-Align with **`coordinator-close-batch-sessions.sh`** template if present in runtime-nvb.
+Moved to [WATCHTOWER-WATCH-CLOSE-WORKERS-05.md](WATCHTOWER-WATCH-CLOSE-WORKERS-05.md).
 
 ### H. CLI + v1 docs
 

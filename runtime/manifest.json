@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "manifestId": "watchtower-runtime/v1",
-  "runtimeVersion": "0.1.7",
-  "minimumCliVersion": "0.1.7",
+  "runtimeVersion": "0.1.8",
+  "minimumCliVersion": "0.1.8",
   "compatibleLaneSchemaVersions": [
     1
   ],
@@ -14,7 +14,8 @@
     "0.1.4",
     "0.1.5",
     "0.1.6",
-    "0.1.7"
+    "0.1.7",
+    "0.1.8"
   ],
   "assets": [
     {
@@ -269,7 +270,7 @@
     },
     {
       "path": "nvb-manifest.json",
-      "sha256": "sha256:31fc154194e1d2d6fd68b0083bf9cbf7480fb7b8321bd86d94c12ef5723516a2",
+      "sha256": "sha256:d88facfb1f70aaa341859ea8171050aef7c1821865e951407c4a82d3513b059a",
       "mode": "0644"
     },
     {
@@ -439,7 +440,7 @@
     },
     {
       "path": "task-catalog.json",
-      "sha256": "sha256:5119f465477747b863d42743877079b8bb029a662117814534c5fc5615c53da5",
+      "sha256": "sha256:b963043ab4f449f281ebf1897cb8f32f58f3da33ec66e84ec42283a34dd8c883",
       "mode": "0644"
     },
     {

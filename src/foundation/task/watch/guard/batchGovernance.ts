@@ -7,7 +7,7 @@
 import type {WorkerEventRecord} from '../../../../contracts/events.js';
 import {nodeEffectFileSystem, readEffectJournal} from '../../../effect/index.js';
 import {readWorkerEventJournal} from '../../../gitAcceptance/index.js';
-import {governingLaunch} from '../../../status/statusBatchEvidence.js';
+import {governingLaunch} from '../../../scheduling/index.js';
 
 export interface GovernedEvent {
     readonly type: 'handoff' | 'blocked' | 'accept' | 'reject';

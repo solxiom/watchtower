@@ -7,17 +7,12 @@
  * writes `install.json` last, after every staged asset is fsynced and
  * checksum-verified.
  *
- * §11's manifest-last rule requires more than "write the manifest last": it
- * requires that "old runtime binding … remains until the new pointer is
- * verified" — so a pre-commit failure must not leave any live link switched
- * ahead of the manifest. Any failure strictly before the `install.json`
- * rename (staging or the manifest temp-write) therefore reconciles every
- * live link back to `currentInstall`'s declared targets — via the same
- * shared `reconcileManagedLinks` primitive `UpgradeRecovery` uses for a real
- * crash — *before* `apply()` returns, so `success: false` always means the
- * old binding is fully authoritative again, never a mixed one. A failure at
- * or after the rename is a different, uncertain/post-commit outcome and
- * propagates as a thrown exception instead (see `writeInstallManifest`).
+ * §11 also requires the old binding to stay in force until the new pointer is
+ * verified. A failure before the `install.json` rename therefore reconciles every
+ * live link back to `currentInstall`'s targets, with the same primitive
+ * `UpgradeRecovery` uses, *before* `apply()` returns: `success: false` always means
+ * the old binding is authoritative again, never a mixed one. A failure at or after
+ * the rename is an uncertain outcome and is thrown (see `writeInstallManifest`).
  */
 import {readFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';

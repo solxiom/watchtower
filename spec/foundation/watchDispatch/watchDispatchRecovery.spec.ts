@@ -9,9 +9,11 @@ import {
     acquireEffectLocks, appendEffectPhase, effectJournalPath, nodeEffectFileSystem, readEffectJournal
 } from '../../../src/foundation/effect/index.js';
 import {leavesBatchWaiting, type WatchDispatchReport} from '../../../src/foundation/task/watch/dispatch/watchDispatchContracts.js';
-import {countingIds, fixedClock} from '../effect/support/effectFixtures.js';
+import {readReviewAttempts} from '../../../src/foundation/task/watch/review/reviewAttempts.js';
+import {WatchReviewAutoLauncher} from '../../../src/foundation/task/watch/review/WatchReviewAutoLauncher.js';
+import {RUNTIME_TARGET, bindingFor, countingIds, fixedClock, resolverFor} from '../effect/support/effectFixtures.js';
 import {AuthorizeLane} from './support/dispatchAuthorizeFixture.js';
-import {DispatchLane} from './support/watchDispatchFixture.js';
+import {DispatchLane, LANE, ROUTE} from './support/watchDispatchFixture.js';
 
 const SESSION = 'msp-batch-B1';
 const UNPROVEN = ['prepared', 'attempted', 'uncertain'];
@@ -139,5 +141,36 @@ describe('watch dispatch recovery: an absent session', () => {
         await operator.dispatch();
         expect((await operator.authorize()).proposalId).not.toBe(first.proposalId);
         expect((await operator.dispatch()).status).toBe('dispatched');
+    });
+});
+
+describe('watch dispatch recovery: a reviewer launch in doubt', () => {
+    it('is left to the review, which never repeats it', async () => {
+        expect((await lane.dispatch()).status).toBe('dispatched');
+        const handoff = {
+            schemaVersion: 1, eventId: 'handoff-1', type: 'handoff', sequence: 0, at: '2026-08-08T00:00:00.000Z', laneId: LANE,
+            producer: 'coordinator-worker-event', correlationId: 'B1', causationId: null, policyVersion: 'shipping-v1',
+            payload: {role: 'implementer', batch: 'B1', session: SESSION}
+        };
+        lane.write(join(lane.laneDir, 'state', 'worker-events.jsonl'), `${JSON.stringify(handoff)}\n`);
+        lane.write(join(lane.laneDir, 'coordinator', 'reviewer-routes.json'), JSON.stringify({schemaVersion: 1, routes: [{...ROUTE, endpointId: 'ep-2', osUser: 'reviewer'}]}));
+        const review = new WatchReviewAutoLauncher({
+            pack: async () => lane.pack, bindings: () => lane.bindings(), runner: lane.runner, clock: fixedClock(), ids: countingIds('review'),
+            runtime: {target: () => RUNTIME_TARGET, actions: () => resolverFor(bindingFor('dispatch-batch')), accepts: () => true},
+            sessions: async () => [], accepts: () => true
+        });
+        const launch = async () => (await review.run(lane.context, true, () => new Set(['B1']))).map(({reason}) => reason);
+        lane.runner.outcome = 'throws';
+        expect(await launch()).toEqual(['WATCH_REVIEW_LAUNCH_UNCERTAIN']);
+        lane.runner.outcome = 'applied';
+        const before = lane.phases();
+
+        lane.tmux = [];
+        lane.writeCapsule({}, {proposalId: 'prop-second'});
+        await lane.dispatch();
+        expect(lane.phases()).toEqual(before);
+        expect(readReviewAttempts(lane.laneDir, 'handoff-1')[1]).toBe('in-doubt');
+        expect(await launch()).toEqual(['WATCH_REVIEW_LAUNCH_UNCERTAIN']);
+        expect(lane.runner.invocations.length).toBe(2);
     });
 });

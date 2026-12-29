@@ -15,7 +15,7 @@ import {
     resolveDeclaredAction, writeInvocationEnvelope, type EffectActionResolver, type EffectClock, type EffectFileSystem,
     type EffectIdFactory, type EffectTaskRunner, type JournalRead
 } from '../effect/index.js';
-import {EffectExecutionError, type EffectOutcome, type EffectPlan} from '../../contracts/effects.js';
+import {EffectExecutionError, type EffectJournalRecord, type EffectOutcome, type EffectPlan} from '../../contracts/effects.js';
 import type {LaneRuntimeContext, PinnedTaskRuntimeTarget} from '../../contracts/taskRuntime.js';
 import {computeIdempotencyKey} from '../proposal/proposalIdempotency.js';
 import {semanticDigest} from '../schemaComposition/jsonCanonicalizer.js';
@@ -153,7 +153,7 @@ async function runOneEffect(context: GitAcceptanceCycleContext, plan: EffectPlan
     }
     try {
         const journal = readEffectJournal(context.laneDir, deps.files);
-        const replayed = alreadyVerified(journal, plan) ?? classifyGitReplay(journal, plan);
+        const replayed = alreadyVerified(journal, plan) ?? stillPushing(journal, plan) ?? classifyGitReplay(journal, plan);
         if (replayed !== null) return replayed;
         const binding = deps.actions.resolveAction(plan.actionId);
         const envelope = writeInvocationEnvelope(
@@ -186,6 +186,29 @@ function alreadyVerified(journal: JournalRead, plan: EffectPlan): EffectOutcome 
         && entry.payload.targetIds.length === targets.size && entry.payload.targetIds.every((id) => targets.has(id))
         && (plan.effect !== 'publish-commits' || entry.payload.preconditionDigest === plan.preconditionDigest));
     return record === undefined ? null : {status: 'replayed', plan, recordedOutcome: record};
+}
+
+/**
+ * The last attempt to push this repository's commit that may still be running. `verified` and
+ * `ended` are the only proofs of the contrary; `prepared` alone started nothing.
+ */
+export function unendedPush(
+    records: readonly EffectJournalRecord[], repositoryId: string, preconditionDigest?: string
+): EffectJournalRecord | null {
+    const last = new Map(records.filter(({payload}) => payload.effect === 'publish-commits' && payload.targetIds.includes(repositoryId)
+        && (preconditionDigest === undefined || payload.preconditionDigest === preconditionDigest))
+        .map((record) => [record.payload.idempotencyKey, record]));
+    return [...last.values()].find(({payload}) => !['prepared', 'verified'].includes(payload.phase) && payload.ended !== true) ?? null;
+}
+
+/** Judged under the lane lock, so a watcher that knew nothing of the earlier attempt starts no second push either. */
+function stillPushing(journal: JournalRead, plan: EffectPlan): EffectOutcome | null {
+    if (plan.effect !== 'publish-commits') return null;
+    const earlier = unendedPush(journal.records, plan.targetIds[0], plan.preconditionDigest);
+    return earlier === null ? null : {
+        status: 'uncertain', plan, reason: 'COORDINATOR_EFFECT_UNCERTAIN', journal: [earlier],
+        message: 'An earlier push of this commit may still be running, so no other was started.'
+    };
 }
 
 /**

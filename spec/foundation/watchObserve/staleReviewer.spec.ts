@@ -1,5 +1,5 @@
 /** A reviewer session that outlived its verdict must not hide a handoff nobody reviews (MSP-02, 2026-12-29). */
-import {reviewSessionName} from '../../../src/foundation/status/statusBatchEvidence.js';
+import {reviewSessionName} from '../../../src/foundation/observation/index.js';
 import type {WatchLaneObserver} from '../../../src/foundation/task/watch/observe/WatchLaneObserver.js';
 import type {ObservedPass} from '../../../src/foundation/task/watch/observe/watchObserveContracts.js';
 import {removeLaneDir} from '../coordinatorQueue/support/queueFixtures.js';

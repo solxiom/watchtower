@@ -6,11 +6,12 @@
  * `coordinator/dispatch-routes.json`, then `model-plan.md`. An installed route is
  * never changed, and other batches keep theirs.
  */
-import {isWorkerRoute, type WorkerRoute} from '../../../../../contracts/workerRoutes.js';
+import type {WorkerRoute} from '../../../../../contracts/workerRoutes.js';
 import {formattedCanonicalJson} from '../../../../schemaComposition/index.js';
-import {hasDuplicateJsonObjectKey} from '../../../../schemaComposition/jsonDuplicateKeyDetector.js';
 import type {PreparedRoutes} from '../../authorize/dispatchAuthorizationContracts.js';
 import {parseOperatorRoutes} from '../../authorize/operatorRoutes.js';
+import {DISPATCH_ROUTES_PATH, readDispatchRoutes} from '../../dispatch/dispatchRoutesDocument.js';
+import {requireKnownProfile} from '../../dispatch/endpointProfiles.js';
 import {readOwnedLaneFile} from '../../dispatch/ownedLaneFile.js';
 import {WORKER_ROUTES_PATH, parseWorkerRoutes} from '../../dispatch/watchDispatchAuthority.js';
 import {WatchDispatchRefusal} from '../../dispatch/watchDispatchContracts.js';
@@ -19,7 +20,6 @@ import type {AdvanceRoutes, RouteOrigin} from '../laneAdvanceContracts.js';
 import {readPlannedRow, unplanned, type PlanRole} from './modelPlanTable.js';
 import {resolvePlannedRoute} from './plannedEndpoints.js';
 
-export const DISPATCH_ROUTES_PATH = 'coordinator/dispatch-routes.json';
 export const MODEL_PLAN_PATH = 'model-plan.md';
 
 export interface BatchRoutes {
@@ -57,6 +57,8 @@ function find(laneDir: string, batchId: string, role: PlanRole, routes: readonly
     if (matches.length > 1) throw unplanned(`${batchId} has more than one installed ${role} route.`);
     const found: Found = matches.length === 1 ? {route: matches[0], origin: 'installed'}
         : operatorRoute(laneDir, batchId, role) ?? {route: plannedRoute(laneDir, batchId, role, implementerUser), origin: 'model-plan'};
+    // Also for an installed route: the operator may have corrected the endpoint since.
+    requireKnownProfile(laneDir, found.route);
     if (found.route.osUser === implementerUser) {
         throw unplanned(`The ${found.origin} reviewer route of ${batchId} runs as its implementer's account ${implementerUser}.`);
     }
@@ -70,13 +72,7 @@ function plannedRoute(laneDir: string, batchId: string, role: PlanRole, implemen
 }
 
 function operatorRoute(laneDir: string, batchId: string, role: PlanRole): Found | null {
-    const text = readOwnedLaneFile(laneDir, DISPATCH_ROUTES_PATH);
-    if (text === null) return null;
-    const value: unknown = hasDuplicateJsonObjectKey(text) ? null : JSON.parse(text);
-    const {schemaVersion, implementers, reviewers, ...rest} = typeof value === 'object' && value !== null ? value as Record<string, unknown> : {};
-    if (schemaVersion !== 1 || !isRouteList(implementers) || !isRouteList(reviewers) || Object.keys(rest).length > 0) {
-        throw unplanned(`${DISPATCH_ROUTES_PATH} does not match its closed contract.`);
-    }
+    const {implementers, reviewers} = readDispatchRoutes(laneDir);
     const matches = (role === 'implementer' ? implementers : reviewers).filter((route) => route.batchId === batchId);
     if (matches.length > 1) throw unplanned(`${DISPATCH_ROUTES_PATH} has more than one ${role} route for ${batchId}.`);
     return matches.length === 0 ? null : {route: matches[0], origin: 'dispatch-routes'};
@@ -94,8 +90,4 @@ function installed(laneDir: string, path: string, parse: (text: string) => reado
 
 function documentOf(routes: readonly WorkerRoute[]): string {
     return formattedCanonicalJson({schemaVersion: 1, routes: routes.map((route) => ({...route}))});
-}
-
-function isRouteList(value: unknown): value is readonly WorkerRoute[] {
-    return Array.isArray(value) && value.every(isWorkerRoute);
 }

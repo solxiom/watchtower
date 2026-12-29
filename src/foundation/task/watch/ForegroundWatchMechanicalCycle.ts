@@ -44,7 +44,7 @@ export interface ForegroundWatchMechanicalCycleOptions {
     /** The accepted pack seal queued triggers are bound to. */
     readonly packRevision: () => Promise<string>;
     readonly runner: CoordinatorTaskRunner;
-    readonly acceptor: {apply(candidate: TriggerCandidate, context: LaneRuntimeContext): Promise<WatchAcceptReport>};
+    readonly acceptor: {apply(candidate: TriggerCandidate, context: LaneRuntimeContext, stop?: AbortSignal): Promise<WatchAcceptReport>};
     readonly readySet: {project(): Promise<WatchReadySummary>};
     readonly dispatcher: {dispatch(batchId: string, context: LaneRuntimeContext): Promise<WatchDispatchReport>};
     readonly clock: QueueClock;
@@ -65,7 +65,7 @@ export class ForegroundWatchMechanicalCycle implements WatchMechanicalCycle {
         const poll = await attempt('poll', failures, async () =>
             this.poller(await this.options.packRevision(), cancellation, accepts).poll());
         const reviewLaunches = await attempt('review-launch', failures, async () =>
-            await (this.options.reviewLauncher?.run(this.options.context(), !cancellation.aborted, this.reviewRetries()) ?? []));
+            await (this.options.reviewLauncher?.run(this.options.context(), !cancellation.aborted, () => this.reviewRetries()) ?? []));
         const ready = await attempt('ready-set', failures, () => this.options.readySet.project());
         const batchId = ready?.classification === 'unique' ? ready.candidateBatchIds[0] : undefined;
         const advanced = cancellation.aborted ? null
@@ -112,10 +112,10 @@ export class ForegroundWatchMechanicalCycle implements WatchMechanicalCycle {
                 'The journals could not be polled, so an event that forbids this dispatch may be unread.');
     }
 
-    /** Takes no cancellation either, but starts no effect once the attachment is stopping. */
-    private async accept(candidate: TriggerCandidate, context: LaneRuntimeContext, stopping: boolean): Promise<WatchAcceptReport> {
-        return stopping ? acceptReport(candidate, 'refused', 'WATCH_ACCEPT_STOPPING', 'The attachment is stopping.')
-            : await this.options.acceptor.apply(candidate, context);
+    /** Starts no effect once the attachment is stopping. Of a running one, only a push is ended. */
+    private async accept(candidate: TriggerCandidate, context: LaneRuntimeContext, stop: AbortSignal): Promise<WatchAcceptReport> {
+        return stop.aborted ? acceptReport(candidate, 'refused', 'WATCH_ACCEPT_STOPPING', 'The attachment is stopping.')
+            : await this.options.acceptor.apply(candidate, context, stop);
     }
 
     private poller(packRevision: string, cancellation: AbortSignal, accepts: WatchAcceptReport[]): WatcherPoller {
@@ -137,7 +137,7 @@ export class ForegroundWatchMechanicalCycle implements WatchMechanicalCycle {
             }},
             m0Sink: async (candidate) => {
                 if (routeWatchEvent(candidate).observed) return {handled: true};
-                const report = await this.accept(candidate, context, cancellation.aborted);
+                const report = await this.accept(candidate, context, cancellation);
                 accepts.push(report);
                 return {handled: settlesAccept(report)};
             },

@@ -62,6 +62,14 @@ describe('status domain inventory (FR-17)', () => {
 });
 
 describe('status domain L3 boundary (FR-17)', () => {
+    it('leaves session names and launch evidence to the domains that own them', () => {
+        const contract = readFileSync(join(STATUS_DIR, 'statusBatchEvidence.ts'), 'utf8');
+        expect(contract).not.toMatch(/export function/);
+        const offenders = OWNED_MODULES.filter((file) =>
+            /from\s+['"]\.\.\/(?:observation|scheduling)\/(?!index\.js)/.test(readFileSync(file, 'utf8')));
+        expect(offenders).toEqual([]);
+    });
+
     it('never imports L4+ foundation domains', () => {
         expect(L4_PLUS_IMPORT.test("from '../init/InitPlanner.js'")).toBeTrue();
         const offenders = OWNED_MODULES

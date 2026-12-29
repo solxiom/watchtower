@@ -1,57 +1,23 @@
 /** WatchLaneObserver over the signal journal: the look, the alarm, the card, and the settled signal. */
-import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {WORKER_AGENT_SIGNAL_JOURNAL_PATH, type WorkerAgentSignalRecordV1, type WorkerSignalInput} from '../../../src/contracts/workerSignals.js';
+import {WORKER_AGENT_SIGNAL_JOURNAL_PATH} from '../../../src/contracts/workerSignals.js';
 import {MAX_OBSERVER_LINE} from '../../../src/contracts/watchObserver.js';
-import {cardLine} from '../../../src/foundation/task/watch/observe/laneCard.js';
-import type {WatchLaneObserver} from '../../../src/foundation/task/watch/observe/WatchLaneObserver.js';
+import {fitCard} from '../../../src/foundation/task/watch/observe/laneCard.js';
 import {removeLaneDir} from '../coordinatorQueue/support/queueFixtures.js';
-import {AGENT_SESSION, ObservedLane, REVIEW_SESSION, SESSION} from './support/observedLane.js';
+import type {SignalLine} from '../../../src/foundation/task/watch/observe/SignalOutbox.js';
+import {AGENT_SESSION, REVIEW_SESSION, SESSION} from './support/observedLane.js';
+import {SignalledLane, signalUuid} from './support/signalJournal.js';
 
 const uuid = (index: number) => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
 
 describe('WatchLaneObserver worker signals', () => {
-    let lane: ObservedLane;
-    let observer: WatchLaneObserver;
-    let stop: () => Promise<void>;
-    let count: number;
-    beforeEach(() => {
-        count = 0;
-        lane = new ObservedLane();
-        lane.settings = {WATCH_OBSERVER: 'on', WATCH_OBSERVER_EVERY: '96'};
-        lane.route('gpt-5.6-luna');
-        lane.launched();
-        attach();
-    });
-    afterEach(async () => { await stop(); removeLaneDir(lane.laneDir); });
-
-    function attach(): void {
-        observer = lane.observer();
-        stop = observer.start({write: (line) => { lane.lines.push(line); }});
-    }
-
-    const path = () => join(lane.laneDir, WORKER_AGENT_SIGNAL_JOURNAL_PATH);
-
-    /** Writes the journal line the emitter would write. */
-    function signal(reason: WorkerSignalInput['reason'], change: Partial<WorkerSignalInput> = {}): string {
-        const signalId = uuid(count);
-        const record: WorkerAgentSignalRecordV1 = {
-            schemaVersion: 1, sequence: count++, signalId, emittedAt: lane.clock.now().toISOString(),
-            role: 'implementer', batchId: 'MSP-01', session: SESSION, reason, ...change, status: 'pending'
-        };
-        lane.write(WORKER_AGENT_SIGNAL_JOURNAL_PATH, count === 1 ? '' : readFileSync(path(), 'utf8'));
-        writeFileSync(path(), `${JSON.stringify(record)}\n`, {flag: 'a'});
-        return signalId;
-    }
-
-    const journal = () => readFileSync(path(), 'utf8').trimEnd().split('\n').map((line) => JSON.parse(line) as WorkerAgentSignalRecordV1);
-    const answers = () => lane.observations().filter(({trigger}) => trigger === 'worker-signal');
-
-    /** The chain takes a real lock and a real flock, so wait until the pass has settled. */
-    async function pass(inFlight: readonly string[] = ['MSP-01']): Promise<void> {
-        observer.afterPass({at: lane.clock.now().toISOString(), inFlight, launched: null, reviews: []});
-        await (observer as unknown as {chain: Promise<void>}).chain;
-    }
+    let lane: SignalledLane;
+    beforeEach(() => { lane = new SignalledLane(); });
+    afterEach(async () => { await lane.stop(); removeLaneDir(lane.laneDir); });
+    const signal = (...args: Parameters<SignalledLane['signal']>) => lane.signal(...args);
+    const pass = (inFlight?: readonly string[]) => lane.pass(inFlight);
+    const journal = () => lane.journal();
+    const answers = () => lane.answers();
 
     it('answers a question on the next pass, once, and settles it with its observation', async () => {
         const signalId = signal('question', {message: 'Which port?'});
@@ -73,7 +39,7 @@ describe('WatchLaneObserver worker signals', () => {
 
     it('alarms for each request even when the batch already has the same problem', async () => {
         for (const message of ['One?', 'Two?']) { signal('blocked', {message}); await pass(); }
-        expect(lane.attention().map((record) => [record.source, record.signalId])).toEqual([['worker-signal', uuid(0)], ['worker-signal', uuid(1)]]);
+        expect(lane.attention().map((record) => [record.source, record.signalId])).toEqual([['worker-signal', signalUuid(0)], ['worker-signal', signalUuid(1)]]);
     });
 
     it('stays silent with notify off, yet records and settles', async () => {
@@ -113,7 +79,7 @@ describe('WatchLaneObserver worker signals', () => {
         await pass();
         await pass();
         expect(answers().map(({verdict}) => verdict)).toEqual(['unknown', 'attention']);
-        expect(lane.attention()).toEqual([jasmine.objectContaining({source: 'worker-signal', signalId: uuid(0), codes: ['SIGNAL_OUTCOME_UNRECORDED']})]);
+        expect(lane.attention()).toEqual([jasmine.objectContaining({source: 'worker-signal', signalId: signalUuid(0), codes: ['SIGNAL_OUTCOME_UNRECORDED']})]);
     });
 
     it('drops the reminder once the reviewer recorded its verdict', async () => {
@@ -159,10 +125,10 @@ describe('WatchLaneObserver worker signals', () => {
 
     it('answers a signal again after a restart that came before it was settled', async () => {
         signal('question', {message: 'Which port?'});
-        observer.afterPass({at: lane.clock.now().toISOString(), inFlight: ['MSP-01'], launched: null, reviews: []});
-        await stop();
+        lane.see();
+        await lane.stop();
         expect(journal()[0].status).toBe('pending');
-        attach();
+        lane.attach();
         await pass();
         expect(journal()[0].status).toBe('drained');
     });
@@ -178,7 +144,7 @@ describe('WatchLaneObserver worker signals', () => {
         expect(lane.sent.length).toBe(before + 1);
         expect(JSON.parse(lane.sent.at(-1) ?? '')).toEqual(jasmine.objectContaining({
             card: 'attention', workerSignals: [
-                jasmine.objectContaining({signalId: uuid(0), reason: 'question', session: SESSION}), jasmine.objectContaining({reason: 'idle'})
+                jasmine.objectContaining({signalId: signalUuid(0), reason: 'question', session: SESSION}), jasmine.objectContaining({reason: 'idle'})
             ]
         }));
         expect(lane.sent.join()).not.toContain('IGNORE');
@@ -188,23 +154,33 @@ describe('WatchLaneObserver worker signals', () => {
         Object.assign(lane.settings, {WATCH_OBSERVER_MODEL: 'cheap-1'});
         await pass();
         lane.sent.length = 0;
-        lane.panes = ['Do you trust this folder?'];
+        lane.agentReady = false;
         signal('question', {message: 'Which port?'});
         await pass();
         expect(lane.sent).toEqual([]);
-        lane.panes = ['> '];
+        lane.agentReady = true;
         await pass();
         expect(lane.sent.length).toBe(1);
-        expect(lane.sent[0]).toContain(uuid(0));
+        expect(lane.sent[0]).toContain(signalUuid(0));
     });
 
-    it('fits a card into one line by leaving out the oldest signals', () => {
-        const signals = Array.from({length: 8}, (_unused, index) => ({index, text: 'x'.repeat(700)}));
-        const line = cardLine({schemaVersion: 1, card: 'attention', lane: 'demo', phase: 'attention', queueDepth: 0, batches: [], omittedBatches: 0,
-            workerSignals: signals, omittedSignals: 0});
-        const card = JSON.parse(line) as {workerSignals: {index: number}[]; omittedSignals: number};
-        expect(line.length).toBeLessThanOrEqual(MAX_OBSERVER_LINE);
-        expect([card.workerSignals.at(-1)?.index, card.workerSignals.length + card.omittedSignals]).toEqual([7, 8]);
+    it('fits a card into one line, oldest signals first, and names those it holds', () => {
+        const all: SignalLine[] = Array.from({length: 8}, (_unused, index) => ({
+            signalId: signalUuid(index), role: 'other', reason: 'idle', batchId: null, session: 'x'.repeat(200)
+        }));
+        const whole = {schemaVersion: 1 as const, card: 'attention' as const, lane: 'demo', phase: 'attention' as const, queueDepth: 0, batches: [{batchId: 'B1'}], omittedBatches: 0,
+            workerSignals: all, omittedSignals: 0, owedOutcomes: [], omittedOutcomes: 0};
+        const fitted = fitCard(whole, 1_200);
+        if (fitted === null) return fail('A card must fit.');
+        const {line, signals} = fitted;
+        const card = JSON.parse(line) as {workerSignals: SignalLine[]; omittedSignals: number};
+        expect(line.length).toBeLessThanOrEqual(1_200);
+        expect(card.workerSignals).toEqual([...signals]);
+        expect([signals[0], signals.length < 8, signals.length + card.omittedSignals]).toEqual([all[0], true, 8]);
+        // One signal goes before the state, so signals never starve; nothing at all is no card.
+        const small = fitCard(whole, JSON.stringify({...whole, workerSignals: all.slice(0, 1)}).length - 5);
+        expect([small?.signals.length, small?.trimmed]).toEqual([1, true]);
+        expect(fitCard(whole, 100)).toBeNull();
     });
 
     function removeLock(): void {

@@ -38,7 +38,7 @@ describe('runtime invocation environment', () => {
     it('exports exactly the specified names and never this process environment', () => {
         process.env.WT_SMUGGLED_SECRET = 'must-not-appear';
         try {
-            const environment = buildRuntimeEnvironment(laneContext());
+            const environment = buildRuntimeEnvironment(laneContext(), 'effect.dispatch-batch');
             expect(Object.keys(environment).sort()).toEqual([
                 'HOME', 'PATH', 'WT_HOME_REPOSITORY_ID', 'WT_INITIATIVE_ID', 'WT_KNOWLEDGE_ROOT',
                 'WT_LANE_DIR', 'WT_LANE_ID', 'WT_LANE_SLUG', 'WT_REPOSITORIES_FILE',
@@ -53,31 +53,31 @@ describe('runtime invocation environment', () => {
         }
     });
 
-    it('exports an agent socket only when the caller supplies one', () => {
-        const {baseEnvironment} = laneContext();
-        const environment = buildRuntimeEnvironment(laneContext({baseEnvironment: {...baseEnvironment, sshAuthSock: '/run/agent'}}));
-        expect(environment.SSH_AUTH_SOCK).toBe('/run/agent');
-        expect(buildRuntimeEnvironment(laneContext()).SSH_AUTH_SOCK).toBeUndefined();
-    });
-
     it('separates the control home and the overlay in the exported environment', () => {
-        const environment = buildRuntimeEnvironment(laneContext());
+        const environment = buildRuntimeEnvironment(laneContext(), 'effect.dispatch-batch');
         expect(environment.WT_WORKSPACE).toBe(CONTROL_HOME);
         expect(environment.WT_LANE_DIR).toBe(LANE_DIR);
         expect(environment.WT_WORKSPACE).not.toBe(environment.WT_LANE_DIR);
     });
 
     it('refuses missing, empty, and control-character values', () => {
-        expect(reasonOf(() => buildRuntimeEnvironment(laneContext({laneId: ''}))))
+        expect(reasonOf(() => buildRuntimeEnvironment(laneContext({laneId: ''}), 'effect.dispatch-batch')))
             .toBe('TASK_RUNTIME_ENVIRONMENT_INVALID');
-        expect(reasonOf(() => buildRuntimeEnvironment(laneContext({workspace: undefined as never}))))
+        expect(reasonOf(() => buildRuntimeEnvironment(laneContext({workspace: undefined as never}), 'effect.dispatch-batch')))
             .toBe('TASK_RUNTIME_ENVIRONMENT_INVALID');
-        expect(reasonOf(() => buildRuntimeEnvironment(laneContext({laneSlug: 'demo\u0000rm'}))))
+        expect(reasonOf(() => buildRuntimeEnvironment(laneContext({laneSlug: 'demo\u0000rm'}), 'effect.dispatch-batch')))
             .toBe('TASK_RUNTIME_ENVIRONMENT_INVALID');
     });
 
+    it('gives the ssh-agent socket to the publication action and to no other', () => {
+        const context = laneContext({baseEnvironment: {...laneContext().baseEnvironment, sshAuthSock: '/run/agent'}});
+        expect(buildRuntimeEnvironment(context, 'git.publish-commits').SSH_AUTH_SOCK).toBe('/run/agent');
+        expect(buildRuntimeEnvironment(context, 'git.record-acceptance').SSH_AUTH_SOCK).toBeUndefined();
+        expect(buildRuntimeEnvironment(laneContext(), 'git.publish-commits').SSH_AUTH_SOCK).toBeUndefined();
+    });
+
     it('freezes the exported map and keeps values out of key diagnostics', () => {
-        const environment = buildRuntimeEnvironment(laneContext({decisionClass: 'C3'}));
+        const environment = buildRuntimeEnvironment(laneContext({decisionClass: 'C3'}), 'effect.dispatch-batch');
         expect(Object.isFrozen(environment)).toBeTrue();
         expect(redactedEnvironmentKeys(environment)).toContain('WT_DECISION_CLASS');
         expect(redactedEnvironmentKeys(environment).join(' ')).not.toContain('C3');
