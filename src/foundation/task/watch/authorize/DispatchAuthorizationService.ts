@@ -47,7 +47,7 @@ export class DispatchAuthorizationService {
     }
 
     private async dispatch(lane: WatchPreflightResult, command: DispatchCommandRequest): Promise<JsonObject> {
-        const authorizer = await this.authorizer(lane);
+        const authorizer = await createDispatchAuthorizer(lane, this.catalog);
         const head = {schemaVersion: 1, laneId: lane.lane.laneId};
         if (command.form === 'subjects') {
             const {index, projection} = authorizer.subjects();
@@ -68,22 +68,24 @@ export class DispatchAuthorizationService {
             ...(apply ? {} : {capsule: parsed(result.capsule), workerRoutes: result.routes === null ? null : parsed(result.routes)})
         };
     }
+}
 
-    private async authorizer(preflight: WatchPreflightResult): Promise<WatchDispatchAuthorizer> {
-        const {lane, indexId} = preflight;
-        // No task runs, so no environment is needed: the context only opens the pinned catalog.
-        const context = runtimeContext(preflight, this.catalog, {path: '', home: ''});
-        const pack = await loadDispatchPack(lane.laneDir, indexId);
-        const readySet = new WatchReadySetProjection({laneId: lane.laneId, laneDir: lane.laneDir, indexId});
-        return new WatchDispatchAuthorizer({
-            context, indexId, pack, policyVersion: () => readPolicyVersion(lane.laneDir),
-            checkouts: () => laneBindings(preflight).checkouts, clock: {now: () => new Date()},
-            remainingGates: async (batchId, route) => [
-                ...await readiness(readySet, batchId), ...launchGates(batchId, route, context, pack, laneBindings(preflight)),
-                ...await driftGate(batchId, context.laneDir, pack, laneBindings(preflight))
-            ]
-        });
-    }
+export async function createDispatchAuthorizer(
+    preflight: WatchPreflightResult, catalog: RuntimeCatalog
+): Promise<WatchDispatchAuthorizer> {
+    const {lane, indexId} = preflight;
+    // No task runs, so no environment is needed: the context only opens the pinned catalog.
+    const context = runtimeContext(preflight, catalog, {path: '', home: ''});
+    const pack = await loadDispatchPack(lane.laneDir, indexId);
+    const readySet = new WatchReadySetProjection({laneId: lane.laneId, laneDir: lane.laneDir, indexId});
+    return new WatchDispatchAuthorizer({
+        context, indexId, pack, policyVersion: () => readPolicyVersion(lane.laneDir),
+        checkouts: () => laneBindings(preflight).checkouts, clock: {now: () => new Date()},
+        remainingGates: async (batchId, route) => [
+            ...await readiness(readySet, batchId), ...launchGates(batchId, route, context, pack, laneBindings(preflight)),
+            ...await driftGate(batchId, context.laneDir, pack, laneBindings(preflight))
+        ]
+    });
 }
 
 /** The watcher dispatches only a unique ready batch, so an early authorization waits. */

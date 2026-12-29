@@ -102,6 +102,7 @@ export class NirvanaLaneTaskRunner implements LaneTaskRunner {
             requestArgument,
             invocationEnvelope: envelope,
             cancellation: invocation.cancellation,
+            withoutTerminal: invocation.withoutTerminal === true,
             onStdoutLine: (line) => reader.acceptLine(line)
         }));
         return interpretOutcome({actionId: invocation.actionId, binding, resultValidator, outcome, reader});

@@ -17,6 +17,8 @@ export interface RuntimeProcessRequest {
     readonly cancellation?: AbortSignal;
     /** Signal delivered on cancellation. */
     readonly killSignal: NodeJS.Signals;
+    /** Start the child in a new session. A terminal's Ctrl-C then reaches it only through `cancellation`. */
+    readonly withoutTerminal?: boolean;
     readonly onStdoutLine?: (line: string) => void;
 }
 

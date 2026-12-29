@@ -21,6 +21,7 @@ const TOP_LEVEL_COMMAND_GROUPS = [
     'version',
     'events',
     'worker',
+    'lane',
     'batch',
     'coordinator',
     'shared'

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "manifestId": "watchtower-runtime/v1",
-  "runtimeVersion": "0.1.6",
-  "minimumCliVersion": "0.1.6",
+  "runtimeVersion": "0.1.7",
+  "minimumCliVersion": "0.1.7",
   "compatibleLaneSchemaVersions": [
     1
   ],
@@ -13,7 +13,8 @@
     "0.1.3",
     "0.1.4",
     "0.1.5",
-    "0.1.6"
+    "0.1.6",
+    "0.1.7"
   ],
   "assets": [
     {
@@ -33,7 +34,7 @@
     },
     {
       "path": "catalog/capabilities/gitAcceptance.catalog.json",
-      "sha256": "sha256:c1ae82205709060eff4ee16894d163ebcaf820fd2b44b1cf14d8b71ba0e1ed77",
+      "sha256": "sha256:a0ac8f5d0c1fd3e29cd2c126111a869b8ddde7af9ff2e67ce259579e2e3b5b10",
       "mode": "0644"
     },
     {
@@ -78,7 +79,7 @@
     },
     {
       "path": "contracts/taskRuntime.d.ts",
-      "sha256": "sha256:9d91251db9b22113192254c02648eea47f250d3bfac2e97cd037839329a4b9e4",
+      "sha256": "sha256:5a1034e8fc76c89180081ab5a5dbb64618ce6b2dd59147d06e51e087a021e258",
       "mode": "0644"
     },
     {
@@ -133,7 +134,7 @@
     },
     {
       "path": "handlers/GitAcceptanceTaskHandler.ts",
-      "sha256": "sha256:b59e96a7e6696e8372702cb729d3689091ddb6026d5a601db79d057de4ff39ce",
+      "sha256": "sha256:b934e309487c32ee57e8e3f5f15a01430d9613bd637e09bc09e4dd8b64ef60bd",
       "mode": "0644"
     },
     {
@@ -193,7 +194,7 @@
     },
     {
       "path": "handlers/gitAcceptance/runtimeContextFromEnvironment.ts",
-      "sha256": "sha256:617b3e4f764e39ac11f406e0537103f1eab34c93ef3e6b41a8629fbb041653db",
+      "sha256": "sha256:5ed6fd0a3ab20b31abbf4af341da11b53dab0f1e29351fd7f16e339c1c6b549b",
       "mode": "0644"
     },
     {
@@ -253,7 +254,7 @@
     },
     {
       "path": "leaves/gitPush.sh",
-      "sha256": "sha256:79031c3060a8f1e1fb79a377603a203e5c32caf40172898ba4acfb2c61259510",
+      "sha256": "sha256:3cf0ab87e8c3a813be6db5cfb8ccab052f28d72170d1964d2ff6445429bba6ed",
       "mode": "0755"
     },
     {
@@ -268,7 +269,7 @@
     },
     {
       "path": "nvb-manifest.json",
-      "sha256": "sha256:5359da323df20d6f61c4421c352c165ceffdec9c439923b0a2dc9e4f8cd7f261",
+      "sha256": "sha256:31fc154194e1d2d6fd68b0083bf9cbf7480fb7b8321bd86d94c12ef5723516a2",
       "mode": "0644"
     },
     {
@@ -438,7 +439,7 @@
     },
     {
       "path": "task-catalog.json",
-      "sha256": "sha256:2a71a08866cf0c5d54ac4e09086cc0e27cf08b435238cc17c687fa966252e773",
+      "sha256": "sha256:5119f465477747b863d42743877079b8bb029a662117814534c5fc5615c53da5",
       "mode": "0644"
     },
     {

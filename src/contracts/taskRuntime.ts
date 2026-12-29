@@ -144,6 +144,8 @@ export interface LaneRuntimeContext {
 export interface LaneRuntimeBaseEnvironment {
     readonly path: string;
     readonly home: string;
+    /** The caller's ssh-agent socket. Set only for a Git publication, so no worker launch inherits it. */
+    readonly sshAuthSock?: string;
 }
 
 /**
@@ -172,6 +174,8 @@ export interface LaneTaskInvocation {
     /** Absolute lane-contained path of the single-use invocation envelope. */
     readonly invocationEnvelope?: string;
     readonly cancellation?: AbortSignal;
+    /** Runs in a session of its own, without a controlling terminal, so no descendant can prompt on one. */
+    readonly withoutTerminal?: boolean;
 }
 
 export type LaneTaskEventCategory = 'run' | 'task' | 'group' | 'process' | 'execution' | 'other';

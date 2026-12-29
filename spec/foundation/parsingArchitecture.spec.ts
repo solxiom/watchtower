@@ -15,12 +15,13 @@ const OWNED_MODULES = readdirSync(PARSING_DIR)
 const L2_PLUS_IMPORT = /from\s+['"]\.\.\/(discovery|bindings|read|status|init|pack|upgrade|observation|lifecycle)\//;
 
 describe('parsing domain inventory (FR-13)', () => {
-    it('owns exactly seven modules plus the barrel', () => {
+    it('owns exactly eight modules plus the barrel', () => {
         const modules = OWNED_MODULES.map((file) => relative(PARSING_DIR, file)).sort();
         expect(modules).toEqual([
             'JsonlParser.ts',
             'envParser.ts',
             'index.ts',
+            'laneAdvanceConfig.ts',
             'laneLifecycle.ts',
             'scalarLineParser.ts',
             'stateParser.ts',

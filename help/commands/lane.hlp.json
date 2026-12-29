@@ -1,0 +1,34 @@
+{
+  "name": "lane",
+  "group": "basic",
+  "summary": "Pause, resume, or inspect how a lane advances by itself.",
+  "description": "With WATCH_LANE_AUTO_ADVANCE on, wt watch authorizes and dispatches the next ready batch after an accepted one. advance pause stops every launch until advance resume. advance status reports the settings, the pause, and the ready set. advance dry-run reports what the next pass would authorize and route, and writes nothing.",
+  "usage": "wt lane advance pause --reason=<text> [--workspace=<path>] [--lane=<slug-or-uuid>] [--json] [--no-color] | wt lane advance <resume|status|dry-run> [--workspace=<path>] [--lane=<slug-or-uuid>] [--json] [--no-color]",
+  "flags": [
+    {
+      "name": "reason",
+      "description": "With advance pause, where it is required: one line of at most 300 characters.",
+      "optional": true
+    },
+    {
+      "name": "workspace",
+      "description": "Resolve an existing workspace.",
+      "optional": true
+    },
+    {
+      "name": "lane",
+      "description": "Select a relevant lane by slug or ID.",
+      "optional": true
+    },
+    {
+      "name": "json",
+      "description": "Emit the versioned command result.",
+      "optional": true
+    },
+    {
+      "name": "no-color",
+      "description": "Disable ANSI color.",
+      "optional": true
+    }
+  ]
+}

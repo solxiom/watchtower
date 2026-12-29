@@ -35,6 +35,7 @@ export type {
 } from './catalog/index.js';
 export {
     DispatchAuthorizationService,
+    LaneAdvanceService,
     MAX_EXPIRY_HOURS,
     WatchDispatchRefusal,
     WatchPreflight,
@@ -55,6 +56,7 @@ export type {
     AttestedEndpoint,
     DispatchAuthorizeReason,
     DispatchCommandRequest,
+    LaneAdvanceRequest,
     WatchDispatchReason,
     WatchPreflightOptions,
     WatchPreflightQuery,

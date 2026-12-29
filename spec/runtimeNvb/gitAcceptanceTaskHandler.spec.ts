@@ -112,6 +112,18 @@ describe('GitAcceptanceTaskHandler — publish-commits', function () {
         expect(probe.errors[0]).toBeDefined();
     });
 
+    it('names a push that needed a person, and only that one', async function () {
+        const errorFor = async (diagnostic: string) => {
+            const probe = handlerProbe('wt:git:publish-commits', validInput, fakeCapability({
+                outcome: 'failed', leafId: 'git.push', reason: 'LEAF_EXECUTION_FAILED', exitCode: 128, signal: null, diagnostic, stdout: '', stderr: diagnostic
+            }));
+            await probe.handler.handleAsync();
+            return probe.errors[0]?.message ?? '';
+        };
+        expect(await errorFor('git@host: Permission denied (publickey).')).toContain('GIT_PUBLISH_CREDENTIALS_REQUIRED');
+        expect(await errorFor('! [rejected] main -> main (fetch first)')).not.toContain('GIT_PUBLISH_CREDENTIALS_REQUIRED');
+    });
+
     it('reports a refused mutationResult when the leaf is cancelled', async function () {
         const capability = fakeCapability({outcome: 'cancelled', leafId: 'git.push', signal: 'SIGTERM', stdout: '', stderr: ''});
         const probe = handlerProbe('wt:git:publish-commits', validInput, capability);

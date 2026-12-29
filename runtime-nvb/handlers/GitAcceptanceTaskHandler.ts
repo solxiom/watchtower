@@ -12,6 +12,8 @@ import {
 const RECORD_ACCEPTANCE_TASK = 'wt:git:record-acceptance';
 const PUBLISH_COMMITS_TASK = 'wt:git:publish-commits';
 const GIT_PUSH_LEAF = 'git.push';
+/** What Git and ssh say when they would have to ask a person. */
+const NEEDS_PERSON = /terminal prompts disabled|could not read (?:username|password)|permission denied \((?:publickey|password|keyboard)|host key verification failed|authentication failed/iu;
 
 /**
  * Focused packaged TaskHandler for the two CA-12 declared actions
@@ -25,6 +27,8 @@ const GIT_PUSH_LEAF = 'git.push';
 export default class GitAcceptanceTaskHandler extends TaskHandler {
     static readonly handlerName = 'GitAcceptanceTaskHandler';
     private readonly ownTaskName: string;
+    /** A closed code only: what the leaf printed is never forwarded. */
+    private failure = 'GIT_ACCEPTANCE_TASK_FAILED';
     private readonly capability?: TaskLeafCapability;
     private readonly context?: LaneRuntimeContext;
 
@@ -46,7 +50,7 @@ export default class GitAcceptanceTaskHandler extends TaskHandler {
             : this.ownTaskName === PUBLISH_COMMITS_TASK ? await this.handlePublishCommits(request)
                 : refusedResult();
         this.onResult({structuredOutput: result});
-        this.doneSignal(result.applied ? undefined : new Error('GIT_ACCEPTANCE_TASK_FAILED'));
+        this.doneSignal(result.applied ? undefined : new Error(this.failure));
     }
 
     /** Pure recognition: never touches Git. */
@@ -67,6 +71,7 @@ export default class GitAcceptanceTaskHandler extends TaskHandler {
             leafId: GIT_PUSH_LEAF, args: ['push', request.remote, refspec],
             context: this.context ?? runtimeContextFromEnvironment()
         });
+        if (outcome.outcome === 'failed' && NEEDS_PERSON.test(outcome.stderr)) this.failure = 'GIT_PUBLISH_CREDENTIALS_REQUIRED';
         return outcome.outcome === 'completed' ? appliedResult(request.targetId) : refusedResult();
     }
 }

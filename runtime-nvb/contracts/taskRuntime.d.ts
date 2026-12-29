@@ -13,7 +13,7 @@ export interface LaneRuntimeContext {
     readonly activeRepositoryId?: string;
     readonly coordinatorCycleId?: string;
     readonly decisionClass?: string;
-    readonly baseEnvironment: {readonly path: string; readonly home: string};
+    readonly baseEnvironment: {readonly path: string; readonly home: string; readonly sshAuthSock?: string};
 }
 
 export interface PinnedTaskRuntimeTarget {

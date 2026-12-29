@@ -30,7 +30,7 @@ export default class WatchCommand extends BaseCommand implements Command {
             return;
         }
         const result = await this.preflight.run(query);
-        const mechanics = createWatchMechanicalLoop(result, {path: process.env.PATH ?? '', home: process.env.HOME ?? ''});
+        const mechanics = createWatchMechanicalLoop(result, {path: process.env.PATH ?? '', home: process.env.HOME ?? ''}, process.env.SSH_AUTH_SOCK);
         await this.attachment.attach(result.lane, mechanics);
     }
 }

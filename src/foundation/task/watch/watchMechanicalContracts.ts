@@ -8,6 +8,7 @@
 import type {WatcherPollReport} from '../../../contracts/coordinatorReplay.js';
 import type {ReadySetClassification} from '../../../contracts/scheduling.js';
 import type {WatchAcceptReport} from './accept/watchAcceptContracts.js';
+import type {AdvanceReport} from './advance/laneAdvanceContracts.js';
 import type {WatchDispatchReport} from './dispatch/watchDispatchContracts.js';
 import type {WatchObservePointer} from './observe/watchObserveContracts.js';
 import type {WatchReviewLaunchReport} from './review/watchReviewContracts.js';
@@ -57,6 +58,8 @@ export interface WatchTickReport {
     readonly dispatch: WatchDispatchReport | null;
     readonly deferred: readonly string[];
     readonly failures: readonly WatchTickFailure[];
+    /** What lane auto-advance did, absent when it is off and no publication is stuck. */
+    readonly advance?: AdvanceReport;
     /** The latest advisory observation, absent when there is none. It explains nothing about this pass. */
     readonly observe?: WatchObservePointer;
     /** The observer agent's tmux session, absent when the lane keeps none. */
@@ -76,7 +79,7 @@ export function renderWatchTick(tick: number, report: WatchTickReport): readonly
     if (report.poll === null && report.ready === null && report.accepts.length === 0) return lines;
     return [`${WATCH_TICK_PREFIX} ${JSON.stringify({
         at: report.at, tick, poll: pollFields(report.poll), accepts: report.accepts, readySet: report.ready, dispatch: report.dispatch,
-        deferred: report.deferred, observe: report.observe, observerSession: report.observerSession,
+        deferred: report.deferred, advance: report.advance, observe: report.observe, observerSession: report.observerSession,
         reviewLaunches: report.reviewLaunches
     })}`, ...lines];
 }

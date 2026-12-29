@@ -16,6 +16,7 @@ import {appendLaneLine} from '../laneReportFile.js';
 import {readLaunchedHandoff} from '../review/reviewLaunchState.js';
 import {WATCH_HEARTBEAT_RELATIVE_PATH} from '../watchHeartbeatContracts.js';
 import type {WatchPreflightResult} from '../WatchPreflight.js';
+import {AdvanceRemarks} from './AdvanceRemarks.js';
 import {AttentionNotifier, type AttentionNotifierOptions} from './AttentionNotifier.js';
 import {BatchLooks} from './BatchLooks.js';
 import {ObservationRecorder} from './ObservationRecorder.js';
@@ -72,6 +73,7 @@ export function createWatchLaneObserver(
     });
     return new WatchLaneObserver({
         config: () => parseWatchObserverConfig(laneConfig()), looks, recorder, automation, signals,
+        advances: new AdvanceRemarks({laneSlug: slug, recorder, automation}),
         watcherStale: () => isHeartbeatStale(laneDir, clock.now())
     });
 }

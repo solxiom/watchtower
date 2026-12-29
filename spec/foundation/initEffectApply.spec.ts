@@ -26,7 +26,7 @@ describe('init effect — applied lane creation', function () {
         expect(result.warnings.map((warning) => warning.code)).not.toContain('MEMBERSHIP_REGISTRATION_PENDING');
         for (const artifact of ['lane.json', 'install.json', 'repositories.local.json', 'lane.config.env',
             'state/coordinator-lane-state.txt', 'coordinator/coordinator-routing.json',
-            'coordinator/routing-policy.json', 'coordinator/context-policy.json',
+            'coordinator/routing-policy.json', 'coordinator/context-policy.json', 'coordinator/lane.dispatch-policy.json',
             'coordinator/index/pack/current.json', 'bin/runtime-nvb.json']) {
             expect(existsSync(join(fixture.laneDir, artifact))).withContext(artifact).toBeTrue();
         }

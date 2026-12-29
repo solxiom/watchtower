@@ -35,5 +35,7 @@ export type {AttestedEndpoint, DispatchAuthorizeReason} from './authorize/dispat
 export {WatchDispatchRefusal} from './dispatch/watchDispatchContracts.js';
 export type {WatchDispatchReason} from './dispatch/watchDispatchContracts.js';
 
+export {LaneAdvanceService} from './advance/index.js';
+export type {LaneAdvanceRequest} from './advance/index.js';
 export {WatchGuardService} from './guard/WatchGuardService.js';
 export type {GuardAckResult} from './guard/WatchGuardService.js';

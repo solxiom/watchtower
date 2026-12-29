@@ -53,6 +53,13 @@ describe('runtime invocation environment', () => {
         }
     });
 
+    it('exports an agent socket only when the caller supplies one', () => {
+        const {baseEnvironment} = laneContext();
+        const environment = buildRuntimeEnvironment(laneContext({baseEnvironment: {...baseEnvironment, sshAuthSock: '/run/agent'}}));
+        expect(environment.SSH_AUTH_SOCK).toBe('/run/agent');
+        expect(buildRuntimeEnvironment(laneContext()).SSH_AUTH_SOCK).toBeUndefined();
+    });
+
     it('separates the control home and the overlay in the exported environment', () => {
         const environment = buildRuntimeEnvironment(laneContext());
         expect(environment.WT_WORKSPACE).toBe(CONTROL_HOME);

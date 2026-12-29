@@ -826,8 +826,9 @@ No stage is inferred from tmux prose.
 ### 14.1 Preauthorized M0 dispatch
 
 When a pass finds exactly one ready batch, the watcher may dispatch it without a
-model. It selects nothing and authors no authority. It spends an authorization
-that already exists, and every missing or failed gate refuses with a named reason.
+model. It selects nothing. It spends an authorization that already exists, written by an
+operator or, where the operator turned lane auto-advance on
+([v1.md §11.4](v1.md#114-wt-watch)), by the pass itself from the operator's policy, and every missing or failed gate refuses with a named reason.
 
 The gates run in this order:
 
@@ -876,8 +877,9 @@ passes every gate again. An absent session proves that no worker is running, not
 none ever ran, so the operator checks the checkout before authorizing the retry.
 
 Both files must be regular files owned by the watching account and not writable by
-other users. The watcher never writes either one. An operator writes both with
-`wt coordinator dispatch` ([v1.md §11.4](v1.md#114-wt-watch)), which judges a
+other users. An operator writes both with
+`wt coordinator dispatch` ([v1.md §11.4](v1.md#114-wt-watch)); the watcher writes them
+only under lane auto-advance and through the same code. That code judges a
 candidate with the same parser, overlay, and validator before it writes.
 
 The capsule's two acceptance records are never generated. An independent reviewer

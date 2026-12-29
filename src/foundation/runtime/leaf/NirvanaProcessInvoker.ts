@@ -58,6 +58,7 @@ export class NirvanaProcessInvoker implements RuntimeProcessInvoker {
                     autoInheritEnv: false,
                     autoInheritEnvPath: false,
                     shell: false,
+                    detached: request.withoutTerminal === true,
                     signal: request.cancellation,
                     killSignal: request.killSignal
                 },

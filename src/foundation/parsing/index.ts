@@ -15,3 +15,5 @@ export type {JsonlParseResult, JsonlWarning} from './JsonlParser.js';
 export type {ScalarKeyValue, ScalarQuoting} from './scalarLineParser.js';
 export {parseWatchObserverConfig, WatchObserverConfigError} from './watchObserverConfig.js';
 export type {WatchObserverConfig, WatchObserverNotify} from './watchObserverConfig.js';
+export {LaneAdvanceConfigError, parseLaneAdvanceConfig, publishesWithoutPrompt} from './laneAdvanceConfig.js';
+export type {LaneAdvanceConfig, PackDriftPolicy} from './laneAdvanceConfig.js';

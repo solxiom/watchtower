@@ -26,6 +26,7 @@ import {requireCompleteCommitSet} from './watchAcceptCommitSet.js';
 import {acceptReport, WatchAcceptRefusal, type WatchAcceptReport} from './watchAcceptContracts.js';
 import {declaredCommits, readAcceptEvidence, requireIndependentReviewer, type AcceptEvidence} from './watchAcceptEvidence.js';
 import {acceptAttempts, acceptCycleId, recordedAcceptEvents} from './watchAcceptHistory.js';
+import {publicationRunner, type PublicationPolicy, type PublicationRunner} from './nonInteractivePublication.js';
 import {publishAccepted} from './watchAcceptPublication.js';
 
 const MAX_RECORD_ATTEMPTS = 3;
@@ -37,6 +38,7 @@ export interface WatchAcceptApplierOptions {
     readonly repositories: () => readonly RepositoryBinding[];
     readonly runtime: Pick<PinnedDispatchRuntime, 'target' | 'actions'>;
     readonly runner: EffectTaskRunner;
+    readonly publication: PublicationPolicy;
     readonly clock: EffectClock;
     readonly ids: EffectIdFactory;
 }
@@ -52,8 +54,11 @@ interface AcceptCycle {
 
 export class WatchAcceptApplier {
     private pack: DispatchPack | null = null;
+    private readonly runner: PublicationRunner;
 
-    constructor(private readonly options: WatchAcceptApplierOptions) {}
+    constructor(private readonly options: WatchAcceptApplierOptions) {
+        this.runner = publicationRunner(options.runner, options.publication);
+    }
 
     async apply(candidate: TriggerCandidate, context: LaneRuntimeContext): Promise<WatchAcceptReport> {
         try {
@@ -75,13 +80,13 @@ export class WatchAcceptApplier {
 
     private cycleFor(evidence: AcceptEvidence, context: LaneRuntimeContext): AcceptCycle {
         const {event} = evidence;
-        const {clock, ids, runner, runtime} = this.options;
+        const {clock, ids, runtime} = this.options;
         const {laneDir, laneId} = context;
         const snapshotDigest = semanticDigest({acceptEventId: event.eventId, commits: event.payload.commits ?? {}});
         return {
             evidence, laneDir, commits: declaredCommits(event),
             adapter: new GitAcceptanceAdapter({
-                files: nodeEffectFileSystem, clock, ids, runner, actions: runtime.actions(context), target: runtime.target(context)
+                files: nodeEffectFileSystem, clock, ids, runner: this.runner, actions: runtime.actions(context), target: runtime.target(context)
             }),
             cycle: (cycleId) => ({
                 laneDir, laneId, cycleId, snapshotDigest, policyVersion: event.policyVersion, runtimeContext: context
@@ -113,7 +118,8 @@ export class WatchAcceptApplier {
         const {clock, ids} = this.options;
         try {
             return await publishAccepted({
-                laneDir, event, commits, repositories: this.options.repositories(), adapter, cycle, clock, ids
+                laneDir, event, commits, repositories: this.options.repositories(), adapter, cycle, clock, ids,
+                cause: (repositoryId) => this.runner.cause(repositoryId)
             });
         } catch (error) {
             return acceptReport({eventId: event.eventId, batchId: event.payload.batch}, 'publication-pending',

@@ -125,7 +125,7 @@ function lifecycleOf(fixture: InitEffectFixture): string {
 function durableState(fixture: InitEffectFixture): string {
     const documents = ['lane.json', 'install.json', 'repositories.local.json', 'lane.config.env',
         'state/coordinator-lane-state.txt', 'coordinator/coordinator-routing.json',
-        'coordinator/routing-policy.json', 'coordinator/context-policy.json',
+        'coordinator/routing-policy.json', 'coordinator/context-policy.json', 'coordinator/lane.dispatch-policy.json',
         'coordinator/index/pack/current.json'];
     const digest = createHash('sha256');
     for (const document of documents) {

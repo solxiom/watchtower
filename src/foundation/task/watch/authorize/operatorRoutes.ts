@@ -2,16 +2,12 @@
 import {nodeEffectFileSystem} from '../../../effect/index.js';
 import type {WorkerRoute} from '../../../../contracts/workerRoutes.js';
 import {formattedCanonicalJson} from '../../../schemaComposition/index.js';
-import {parseWorkerRoutes} from '../dispatch/watchDispatchAuthority.js';
+import {REVIEWER_ROUTES_PATH} from '../review/readReviewerRoute.js';
+import {WORKER_ROUTES_PATH, parseWorkerRoutes} from '../dispatch/watchDispatchAuthority.js';
+import type {OperatorRoutes, PreparedRoutes} from './dispatchAuthorizationContracts.js';
 import {WatchDispatchRefusal} from '../dispatch/watchDispatchContracts.js';
 
 const MAX_ROUTES_BYTES = 256 * 1024;
-
-export interface OperatorRoutes {
-    readonly routes: readonly WorkerRoute[];
-    /** Canonical bytes, so re-applying the same routes changes nothing. */
-    readonly text: string;
-}
 
 export function readOperatorRoutes(path: string): OperatorRoutes {
     const read = nodeEffectFileSystem.readText(path, MAX_ROUTES_BYTES);
@@ -30,6 +26,14 @@ export function parseOperatorRoutes(text: string): OperatorRoutes {
     const repeated = routes.find(({batchId}, index) => routes.findIndex((route) => route.batchId === batchId) !== index);
     if (repeated !== undefined) throw invalid(`The routes document routes ${repeated.batchId} more than once.`);
     return {routes, text: formattedCanonicalJson({schemaVersion: 1, routes: routes.map((route) => ({...route}))})};
+}
+
+/** The documents to publish, before the capsule that makes them spendable. */
+export function routeFiles({worker, reviewer}: PreparedRoutes): readonly {readonly path: string; readonly content: string}[] {
+    return [
+        ...reviewer === null ? [] : [{path: REVIEWER_ROUTES_PATH, content: reviewer}],
+        ...worker === null ? [] : [{path: WORKER_ROUTES_PATH, content: worker.text}]
+    ];
 }
 
 function invalid(message: string): WatchDispatchRefusal {

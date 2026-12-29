@@ -32,6 +32,8 @@ export interface ObserverAutomationOptions {
 export class ObserverAutomation {
     private readonly latest = new Map<string | null, ObservedBatch>();
     private readonly retries = new Set<string>();
+    /** The next batch, while it needs a person before it can start. */
+    private stalled: ObservedBatch | null = null;
     /** Signals answered since the last beat. */
     private signals: readonly WatchObservation[] = [];
 
@@ -74,6 +76,19 @@ export class ObserverAutomation {
         if (observation.verdict === 'attention') await this.options.notifier.notify(sink, config.notify, observation, null).catch(() => undefined);
     }
 
+    /** What auto-advance said about a batch that is not in flight, so no look at a session covers it. */
+    async advanced(sink: WatchSink, config: WatchObserverConfig, observation: WatchObservation): Promise<void> {
+        this.settleAdvance();
+        if (observation.verdict !== 'attention') return;
+        this.stalled = {observation, edge: null};
+        await this.options.notifier.notify(sink, config.notify, observation, null).catch(() => undefined);
+    }
+
+    settleAdvance(): void {
+        if (this.stalled !== null) this.options.notifier.settle(this.stalled.observation.batchId);
+        this.stalled = null;
+    }
+
     /** The lane itself is healthy again. */
     settleLane(): void {
         this.forget(null);
@@ -81,7 +96,7 @@ export class ObserverAutomation {
 
     /** Refreshes the state file and the agent. `null` when the lane keeps no agent. */
     async beat(config: WatchObserverConfig, {inFlight}: ObservedPass): Promise<ObserverAgentState | null> {
-        const observed = [...this.latest.values()];
+        const observed = [...this.latest.values(), ...this.stalled === null ? [] : [this.stalled]];
         const signals = this.signals;
         this.signals = [];
         const asked = signals.some(({verdict}) => verdict === 'attention');

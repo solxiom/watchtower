@@ -13,7 +13,7 @@
  * proven reachable by merging directly onto a real `LaneLayout` value rather
  * than only a standalone fixture.
  */
-import {join} from 'node:path';
+import {basename, join} from 'node:path';
 import {createWatchtowerError} from '../../../contracts/errors.js';
 import {buildContextPolicyDocument} from './contextPolicyBaseline.js';
 import type {CoordinatorBaselineInputs, CoordinatorBaselineLayout, LaneLayout} from './coordinatorBaselineContracts.js';
@@ -29,10 +29,16 @@ export function buildCoordinatorBaseline(inputs: CoordinatorBaselineInputs): Coo
     const routingPolicy = jsonFile(plan.laneDir, 'routing-policy.json',
         buildRoutingPolicyDocument(plan.routing, plan.routingProvenance, installedKnowledge));
     const contextPolicy = jsonFile(plan.laneDir, 'context-policy.json', buildContextPolicyDocument(installedKnowledge));
+    // Admits no endpoint, so it authorizes nothing until the operator completes it.
+    const records = `docs/agent/watchtower/dispatch-acceptance/${basename(plan.laneDir)}`;
+    const dispatchPolicy = jsonFile(plan.laneDir, 'lane.dispatch-policy.json', {
+        schemaVersion: 1, indexAcceptancePath: `${records}/index.acceptance.json`,
+        projectionAcceptancePath: `${records}/projection.acceptance.json`, endpoints: [], expiresInHours: 24
+    });
     const roots = buildDurableRoots(plan.laneDir);
     return Object.freeze({
         directories: roots.directories,
-        files: Object.freeze([coordinatorRouting, routingPolicy, contextPolicy, ...roots.files])
+        files: Object.freeze([coordinatorRouting, routingPolicy, contextPolicy, dispatchPolicy, ...roots.files])
     });
 }
 

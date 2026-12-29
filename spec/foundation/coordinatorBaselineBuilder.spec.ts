@@ -31,7 +31,7 @@ describe('resolveInstalledKnowledgeTag (RT-02/UK-04 installed-knowledge provenan
 });
 
 describe('buildCoordinatorBaseline', function () {
-    it('materializes coordinator-routing.json, routing-policy.json, and context-policy.json plus the empty durable roots', function () {
+    it('materializes the routing, context, and dispatch policy files plus the empty durable roots', function () {
         const fixture = createKnowledgePackFixture();
         try {
             const layout = buildCoordinatorBaseline({plan: plan(fixture.dataHome), dataHome: fixture.dataHome});
@@ -39,6 +39,7 @@ describe('buildCoordinatorBaseline', function () {
                 join(LANE_DIR, 'coordinator', 'coordinator-routing.json'),
                 join(LANE_DIR, 'coordinator', 'routing-policy.json'),
                 join(LANE_DIR, 'coordinator', 'context-policy.json'),
+                join(LANE_DIR, 'coordinator', 'lane.dispatch-policy.json'),
                 join(LANE_DIR, 'coordinator', 'journal', 'coordinator-events.jsonl'),
                 join(LANE_DIR, 'coordinator', 'journal', 'effect-events.jsonl'),
                 join(LANE_DIR, 'coordinator', 'journal', 'usage-ledger.jsonl')

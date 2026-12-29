@@ -21,6 +21,6 @@ export function runtimeContextFromEnvironment(): LaneRuntimeContext {
         runtimeVersion: required('WT_RUNTIME_VERSION'), knowledgeRoot: required('WT_KNOWLEDGE_ROOT'),
         activeRepositoryId: process.env.WT_ACTIVE_REPOSITORY_ID, coordinatorCycleId: process.env.WT_COORDINATOR_CYCLE_ID,
         decisionClass: process.env.WT_DECISION_CLASS,
-        baseEnvironment: {path: required('PATH'), home: required('HOME')}
+        baseEnvironment: {path: required('PATH'), home: required('HOME'), sshAuthSock: process.env.SSH_AUTH_SOCK}
     };
 }

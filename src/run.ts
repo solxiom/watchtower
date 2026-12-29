@@ -8,6 +8,7 @@ import {readFile} from "fs/promises";
 import {WatchtowerError} from './contracts/index.js';
 import {buildCommandError, renderError} from './foundation/presentation/index.js';
 import {validateRawReadCommandArguments} from './commands/shared/readCommandOptions.js';
+import {protectPauseReason} from './commands/lane/laneArguments.js';
 import {protectWorkerMessage, validateRawWorkerArguments} from './commands/worker/workerArguments.js';
 
 const cliRootPath = dirname(fileURLToPath(import.meta.url));
@@ -57,7 +58,7 @@ export async function createCli() {
         helpJSONPath: path.resolve(path.join(cliRootPath, "..", "help", "help.json")),
         processArgs(args: string[]): string[] {
             validateRawReadCommandArguments(args);
-            return protectWorkerMessage(args);
+            return protectPauseReason(protectWorkerMessage(args));
         }
     });
 }

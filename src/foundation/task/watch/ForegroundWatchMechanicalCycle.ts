@@ -5,8 +5,8 @@
  * It sequences accepted owners and holds no algorithm of its own: the packaged
  * `coordinator.poll-triggers` task scans, `WatcherPoller` ingests into the queue
  * and checkpoints the cursor, each reviewer `accept` it finds goes to the accept
- * applier, the ready-set projection is reported, and a unique batch is offered to
- * the preauthorized dispatcher. Queue and cursor are reopened
+ * applier, the ready-set projection is reported, lane auto-advance may prepare the
+ * next batch, and a unique batch is offered to the preauthorized dispatcher. Queue and cursor are reopened
  * every pass, so another writer's progress is always seen. It never dequeues or
  * opens a cycle.
  *
@@ -25,6 +25,7 @@ import {
     effectEvidenceFromJournal, nodeLaneMutationLock, nodeQueueFileSystem, triggerIngestFromTask,
     type CoordinatorTaskRunner, type QueueClock, type QueueIdFactory
 } from '../../lane/coordinator/queue/index.js';
+import {concludeAdvance, type AdvanceReport, type LaneAdvance} from './advance/laneAdvanceContracts.js';
 import {coordinatorEventReader, effectEventReader} from './watchJournalReaders.js';
 import {acceptReport, settlesAccept, type WatchAcceptReport} from './accept/watchAcceptContracts.js';
 import {dispatchReport, leavesBatchWaiting, type WatchDispatchReport} from './dispatch/watchDispatchContracts.js';
@@ -49,6 +50,8 @@ export interface ForegroundWatchMechanicalCycleOptions {
     readonly clock: QueueClock;
     readonly ids: QueueIdFactory;
     readonly observer?: WatchPassObserver;
+    /** Prepares the next batch and may hold its launch. Without one, dispatch alone decides. */
+    readonly advance?: LaneAdvance;
     readonly reviewLauncher?: WatchReviewAutoLauncher;
 }
 
@@ -65,14 +68,18 @@ export class ForegroundWatchMechanicalCycle implements WatchMechanicalCycle {
             await (this.options.reviewLauncher?.run(this.options.context(), !cancellation.aborted, this.reviewRetries()) ?? []));
         const ready = await attempt('ready-set', failures, () => this.options.readySet.project());
         const batchId = ready?.classification === 'unique' ? ready.candidateBatchIds[0] : undefined;
-        const dispatch = batchId === undefined || cancellation.aborted ? null
+        const advanced = cancellation.aborted ? null
+            : await this.options.advance?.prepare({polled: poll !== null, ready, accepts}) ?? {report: null, mayDispatch: true};
+        const dispatch = batchId === undefined || cancellation.aborted || advanced?.mayDispatch !== true ? null
             : await attempt('dispatch', failures, () => this.dispatch(batchId, poll !== null));
         const waiting = batchId !== undefined && leavesBatchWaiting(dispatch);
+        const advance = advanced === null ? null : concludeAdvance(advanced, dispatch);
         const held = accepts.some((report) => !settlesAccept(report));
         return Object.freeze({
             at, poll, accepts: Object.freeze(accepts), ready, dispatch, failures: Object.freeze(failures),
             deferred: Object.freeze([...held ? [WATCHER_ACCEPT_DEFERRED] : [], ...waiting ? [WATCHER_DISPATCH_DEFERRED] : []]),
-            observe: this.observe(at, ready, dispatch, reviewLaunches ?? []),
+            advance: advance ?? undefined,
+            observe: this.observe(at, ready, dispatch, reviewLaunches ?? [], advance),
             observerSession: this.options.observer?.agentSession?.() ?? undefined,
             reviewLaunches: reviewLaunches ?? undefined
         });
@@ -83,11 +90,12 @@ export class ForegroundWatchMechanicalCycle implements WatchMechanicalCycle {
     }
 
     private observe(
-        at: string, ready: WatchReadySummary | null, dispatch: WatchDispatchReport | null, reviews: readonly WatchReviewLaunchReport[]
+        at: string, ready: WatchReadySummary | null, dispatch: WatchDispatchReport | null, reviews: readonly WatchReviewLaunchReport[],
+        advance: AdvanceReport | null
     ): WatchObservePointer | undefined {
         try {
             return this.options.observer?.afterPass({
-                at, inFlight: ready?.inFlight ?? null, launched: dispatch?.status === 'dispatched' ? dispatch.batchId : null, reviews
+                at, inFlight: ready?.inFlight ?? null, launched: dispatch?.status === 'dispatched' ? dispatch.batchId : null, reviews, advance
             }) ?? undefined;
         } catch {
             return undefined;

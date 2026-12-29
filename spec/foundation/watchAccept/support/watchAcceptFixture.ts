@@ -14,6 +14,7 @@ import type {RepositoryBinding} from '../../../../src/contracts/types.js';
 import {nodeEffectFileSystem, readEffectJournal} from '../../../../src/foundation/effect/index.js';
 import {fileDigest} from '../../../../src/foundation/pack/index.js';
 import {WatchAcceptApplier} from '../../../../src/foundation/task/watch/accept/WatchAcceptApplier.js';
+import type {PublicationPolicy} from '../../../../src/foundation/task/watch/accept/nonInteractivePublication.js';
 import type {DispatchPack} from '../../../../src/foundation/task/watch/dispatch/watchDispatchPack.js';
 import {isPublishCommitsInput, isRecordAcceptanceInput} from '../../../../runtime-nvb/handlers/gitAcceptance/gitAcceptanceTaskContracts.js';
 import {RUNTIME_TARGET, countingIds, fixedClock} from '../../effect/support/effectFixtures.js';
@@ -74,6 +75,7 @@ export class AcceptLane {
     repositories: readonly RepositoryBinding[] = [
         {id: 'repo', role: 'primary', access: 'write', path: this.lane.repo, branch: 'main', worktreeMode: 'dedicated'}
     ];
+    publication: PublicationPolicy = {nonInteractive: () => true};
     private readonly ids = countingIds('watch');
     private sequence = 0;
 
@@ -135,7 +137,7 @@ export class AcceptLane {
 
     applier(): WatchAcceptApplier {
         return new WatchAcceptApplier({
-            pack: async () => this.pack, runner: this.runner, clock: fixedClock(), ids: this.ids,
+            pack: async () => this.pack, runner: this.runner, publication: this.publication, clock: fixedClock(), ids: this.ids,
             bindings: () => ({tmuxPrefix: 'msp', packRepositoryRoot: this.lane.repo, packPath: 'pack'}),
             repositories: () => this.repositories,
             runtime: {

@@ -13,6 +13,7 @@ import {DispatchEdgeLedger} from '../../../../src/foundation/task/watch/guard/Di
 import {readBatchGovernance} from '../../../../src/foundation/task/watch/guard/batchGovernance.js';
 import {downstreamTarget} from '../../../../src/foundation/task/watch/guard/downstreamTarget.js';
 import {appendLaneLine} from '../../../../src/foundation/task/watch/laneReportFile.js';
+import {AdvanceRemarks} from '../../../../src/foundation/task/watch/observe/AdvanceRemarks.js';
 import {AttentionNotifier} from '../../../../src/foundation/task/watch/observe/AttentionNotifier.js';
 import {BatchLooks} from '../../../../src/foundation/task/watch/observe/BatchLooks.js';
 import {ObservationRecorder} from '../../../../src/foundation/task/watch/observe/ObservationRecorder.js';
@@ -146,6 +147,7 @@ export class ObservedLane {
                 inbox: this.inbox(), governance: this.governance, recorder, automation,
                 looks: new WorkerSignalLooks({batches: looks, ...this.tmux()})
             }),
+            advances: new AdvanceRemarks({laneSlug: 'demo', recorder, automation}),
             watcherStale: () => this.stale
         });
     }

@@ -22,8 +22,11 @@ export const RUNTIME_ENVIRONMENT_KEYS = [
     'WT_COORDINATOR_CYCLE_ID', 'WT_DECISION_CLASS'
 ] as const;
 
-/** The only names outside the `WT_` set that a child process may receive. */
+/** The names outside the `WT_` set that every child process receives. */
 export const BASE_ENVIRONMENT_KEYS = ['PATH', 'HOME'] as const;
+
+/** Present only when the caller supplies it, which the watcher does for a Git publication alone. */
+export const PUBLICATION_ENVIRONMENT_KEY = 'SSH_AUTH_SOCK';
 
 /**
  * Build the complete child environment for one invocation. Every value is
@@ -45,6 +48,7 @@ export function buildRuntimeEnvironment(context: LaneRuntimeContext): Readonly<R
         WT_RUNTIME_VERSION: requiredValue(context.runtimeVersion, 'WT_RUNTIME_VERSION'),
         WT_KNOWLEDGE_ROOT: requiredValue(context.knowledgeRoot, 'WT_KNOWLEDGE_ROOT')
     };
+    optional(environment, PUBLICATION_ENVIRONMENT_KEY, context.baseEnvironment.sshAuthSock);
     optional(environment, 'WT_ACTIVE_REPOSITORY_ID', context.activeRepositoryId);
     optional(environment, 'WT_COORDINATOR_CYCLE_ID', context.coordinatorCycleId);
     optional(environment, 'WT_DECISION_CLASS', context.decisionClass);

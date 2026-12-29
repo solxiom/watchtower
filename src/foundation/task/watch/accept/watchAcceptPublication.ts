@@ -29,6 +29,8 @@ export interface AcceptPublication {
     readonly cycle: (cycleId: string) => GitAcceptanceCycleContext;
     readonly clock: EffectClock;
     readonly ids: EffectIdFactory;
+    /** Why a repository's last push failed, when the runner knows more than the effect journal. */
+    readonly cause: (repositoryId: string) => string | null;
 }
 
 interface Route {
@@ -80,6 +82,6 @@ async function push(input: AcceptPublication, {pushes}: Route): Promise<readonly
         input.cycle(acceptCycleId(input.event.eventId, attempt)), {commits}, {ok: true, errors: []},
         pushes.map(({binding}) => binding));
     return repositoryResults.filter(({success}) => !success).map(({repositoryId, error}) => ({
-        repositoryId, sha: input.commits.get(repositoryId) ?? '', reason: error ?? 'GIT_PUSH_FAILED'
+        repositoryId, sha: input.commits.get(repositoryId) ?? '', reason: input.cause(repositoryId) ?? error ?? 'GIT_PUSH_FAILED'
     }));
 }

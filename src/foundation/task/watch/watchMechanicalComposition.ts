@@ -10,7 +10,10 @@ import {IndexStore} from '../../index/index.js';
 import {buildLaneFilePath} from '../../paths/index.js';
 import {RuntimeCatalog} from '../../runtime/index.js';
 import {NirvanaLaneTaskRunner} from '../runtime/index.js';
+import {publishesWithoutPrompt} from '../../parsing/index.js';
+import {LaneConfigProjectionReader} from '../../read/index.js';
 import {WatchAcceptApplier} from './accept/WatchAcceptApplier.js';
+import {createLaneAdvance} from './advance/laneAdvanceComposition.js';
 import {WatchDispatcher} from './dispatch/WatchDispatcher.js';
 import {lanePinnedDispatchRuntime} from './dispatch/watchDispatchLaunch.js';
 import {loadDispatchPack} from './dispatch/watchDispatchPack.js';
@@ -25,7 +28,7 @@ import {WatchReviewAutoLauncher} from './review/WatchReviewAutoLauncher.js';
 import {WatchReadySetProjection} from './WatchReadySetProjection.js';
 
 export function createWatchMechanicalLoop(
-    preflight: WatchPreflightResult, baseEnvironment: LaneRuntimeBaseEnvironment
+    preflight: WatchPreflightResult, baseEnvironment: LaneRuntimeBaseEnvironment, sshAuthSock?: string
 ): WatchMechanics {
     const catalog = new RuntimeCatalog();
     const {lane, indexId} = preflight;
@@ -35,13 +38,18 @@ export function createWatchMechanicalLoop(
         pack: () => loadDispatchPack(lane.laneDir, indexId), bindings: () => laneBindings(preflight),
         runtime: lanePinnedDispatchRuntime, runner, clock, ids: {nextEventId: () => randomUUID()}
     };
+    const laneConfig = () => new LaneConfigProjectionReader().read(lane.laneDir, lane.controlHome, lane.manifest).config;
     const observer = createWatchLaneObserver(preflight, baseEnvironment, createWatchEscalation(lane));
     const loop = new WatchMechanicalLoop(new ForegroundWatchMechanicalCycle({
         context: () => runtimeContext(preflight, catalog, baseEnvironment),
         packRevision: pinnedPackSeal(lane.laneDir, indexId),
         runner,
         readySet: new WatchReadySetProjection({laneId: lane.laneId, laneDir: lane.laneDir, indexId}),
-        acceptor: new WatchAcceptApplier({...effects, repositories: () => laneRepositories(preflight)}),
+        acceptor: new WatchAcceptApplier({
+            ...effects, repositories: () => laneRepositories(preflight),
+            publication: {sshAuthSock, nonInteractive: () => publishesWithoutPrompt(laneConfig())}
+        }),
+        advance: createLaneAdvance(preflight, {apply: true}),
         dispatcher: new WatchDispatcher(effects),
         reviewLauncher: new WatchReviewAutoLauncher({
             pack: effects.pack, bindings: effects.bindings, runtime: effects.runtime, runner: effects.runner,

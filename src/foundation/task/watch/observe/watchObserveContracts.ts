@@ -6,6 +6,7 @@
  * or journal depends on one. Nothing in this module performs I/O.
  */
 
+import {ADVANCE_CODES, type AdvanceReport} from '../advance/laneAdvanceContracts.js';
 import type {WorkerSignalReason, WorkerSignalRole} from '../../../../contracts/workerSignals.js';
 
 export const WATCH_OBSERVE_PREFIX = 'WATCH_OBSERVE';
@@ -29,6 +30,8 @@ export const OBSERVE_RULE_CODES = [
     'SIGNAL_WORKER_QUESTION',
     'SIGNAL_WORKER_OTHER',
     'SIGNAL_OUTCOME_UNRECORDED',
+    // What lane auto-advance reported about the next batch or a publication.
+    ...ADVANCE_CODES,
     // What the observer could not do. None of these describes the worker.
     'OBSERVE_CONFIG_INVALID',
     'OBSERVE_IN_FLIGHT_UNKNOWN',
@@ -45,7 +48,7 @@ export type ObserveModelCode = `MODEL_${string}`;
 export type ObserveCode = ObserveRuleCode | ObserveModelCode;
 
 export type ObserveVerdict = 'ok' | 'attention' | 'unknown';
-export type ObserveTrigger = 'attach' | 'post-dispatch' | 'heartbeat' | 'worker-signal';
+export type ObserveTrigger = 'attach' | 'post-dispatch' | 'heartbeat' | 'worker-signal' | 'advance';
 
 export interface ObservedRoute {
     readonly model: string;
@@ -110,6 +113,8 @@ export interface ObservedPass {
     readonly launched: string | null;
     /** What the review-launch stage reported for each handoff it considered. */
     readonly reviews: readonly {readonly batchId: string; readonly status: string; readonly reason: string | null}[];
+    /** What the lane auto-advance stage reported, `null` when it had nothing to say. */
+    readonly advance?: AdvanceReport | null;
 }
 
 /** The port the mechanical cycle notifies. It must return at once and must not throw. */

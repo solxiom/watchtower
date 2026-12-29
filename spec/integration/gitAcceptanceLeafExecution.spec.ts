@@ -1,7 +1,7 @@
 /**
  * CA-12 correction CA12-R1 — packaged-runtime proof. Stages a real immutable
  * runtime root (chmod 0555) with the actual shipped `git.push` leaf source
- * (`exec git "$@"`) and the real `git.publish-commits` catalog entry, then
+ * (`exec timeout … git "$@"`) and the real `git.publish-commits` catalog entry, then
  * drives the production `NirvanaLaneTaskRunner`, `LaneTaskCatalog`, and
  * `LeafRuntimeInvoker` through the real `nodeRuntimeFileSystem` — the same
  * proof shape RT-05's accepted `laneTaskRuntimeExecution.spec.ts` uses, never
@@ -35,7 +35,8 @@ describe('CA-12 packaged Git leaf — real immutable runtime root', () => {
     it('the shipped leaf is a bounded argv-only exec with no shell interpolation', () => {
         const source = readFileSync(SHIPPED_LEAF, 'utf8');
         expect(source.startsWith('#!/bin/sh\n')).toBeTrue();
-        expect(source).toContain('exec git "$@"');
+        expect(source).toContain('GIT_TERMINAL_PROMPT=0 SSH_ASKPASS_REQUIRE=never');
+        expect(source.trimEnd().split('\n').at(-1)).toBe('exec timeout --kill-after=5 90 git "$@"');
         expect(source).not.toMatch(/`|\$\(|;|&&|\|\|/u);
     });
 

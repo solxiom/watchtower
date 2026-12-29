@@ -5,6 +5,8 @@
  * A refusal the watcher would also raise keeps the watcher's or the validator's
  * own code; these are the ones only the author of a capsule can meet.
  */
+import type {WorkerRoute} from '../../../../contracts/workerRoutes.js';
+
 export const DISPATCH_AUTHORIZE_REASONS = [
     'DISPATCH_AUTHORIZE_BATCH_UNKNOWN',
     'DISPATCH_AUTHORIZE_ACCEPTANCE_MISSING',
@@ -36,8 +38,23 @@ export interface DispatchAuthorizeRequest {
     readonly acceptance: AcceptancePaths;
     /** Absolute path of a routes document to install with the capsule. */
     readonly routesPath?: string;
+    /** Instead of `routesPath`: evaluated for the preview and again under the lane lock. */
+    readonly routes?: () => PreparedRoutes;
     readonly expiresInHours: number;
     readonly apply: boolean;
+}
+
+/** Route documents to install. `null` leaves the lane's own file as it is. */
+export interface PreparedRoutes {
+    readonly worker: OperatorRoutes | null;
+    /** Canonical bytes of the whole reviewer document. */
+    readonly reviewer: string | null;
+}
+
+export interface OperatorRoutes {
+    readonly routes: readonly WorkerRoute[];
+    /** Canonical bytes, so re-applying the same routes changes nothing. */
+    readonly text: string;
 }
 
 export interface DispatchRoutesRequest {
