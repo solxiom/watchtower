@@ -27,7 +27,7 @@ Release qualification (`REL-01`–`REL-04`) — global install, lane lifecycle,
 coordinator automation, and security/packaging conformance — is reproducible
 from `nvb dist` and the `spec/e2e/` acceptance suite.
 
-**Package:** `watchtower` @ `0.1.5` (CLI bin `wt`).
+**Package:** `watchtower` @ `0.1.6` (CLI bin `wt`).
 
 **Ecosystem:** pinned to `1.0.0-alpha` in `nira.json` (Nirvana shared store).
 

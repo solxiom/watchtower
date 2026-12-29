@@ -1,33 +1,48 @@
 {
   "name": "worker",
   "group": "basic",
-  "summary": "Append a durable worker lifecycle event.",
-  "description": "Record one worker outcome in the selected lane journal under its mutation lock.",
-  "usage": "wt worker event append --type=<handoff|blocked|accept|reject> --role=<implementer|reviewer> --batch=<id> --session=<id> [--commits=<json>] [--workspace=<path>] [--lane=<slug-or-uuid>] [--json] [--no-color]",
+  "summary": "Append a durable worker lifecycle event, or signal that an agent stopped.",
+  "description": "event append records one worker outcome in the selected lane journal under its mutation lock. signal emit tells the lane observer that an agent stopped; it records no outcome and changes no batch.",
+  "usage": "wt worker event append --type=<handoff|blocked|accept|reject> --role=<implementer|reviewer> --batch=<id> --session=<id> [--commits=<json>] [--workspace=<path>] [--lane=<slug-or-uuid>] [--json] [--no-color] | wt worker signal emit --role=<implementer|reviewer|coordinator-worker|other> --batch=<id> --session=<tmux-session> --reason=<idle|blocked|question|outcome-ready|review-done|handoff-pending|other> [--message=<text>] [--correlation=<uuid>] [--workspace=<path>] [--lane=<slug-or-uuid>] [--json] [--no-color]",
   "flags": [
     {
       "name": "type",
-      "description": "Worker outcome.",
-      "optional": false
+      "description": "With event append: worker outcome.",
+      "optional": true
     },
     {
       "name": "role",
-      "description": "Worker role.",
+      "description": "Worker role. coordinator-worker and other are for signal emit only.",
       "optional": false
     },
     {
       "name": "batch",
-      "description": "Batch identifier.",
-      "optional": false
+      "description": "Batch identifier. Optional only for signal emit with the role other.",
+      "optional": true
     },
     {
       "name": "session",
-      "description": "Worker session identifier.",
+      "description": "Worker session identifier. For signal emit, the tmux session name.",
       "optional": false
     },
     {
       "name": "commits",
-      "description": "JSON map of full acceptance commit hashes.",
+      "description": "With event append: JSON map of full acceptance commit hashes.",
+      "optional": true
+    },
+    {
+      "name": "reason",
+      "description": "With signal emit: why the agent stopped.",
+      "optional": true
+    },
+    {
+      "name": "message",
+      "description": "With signal emit: one line of at most 512 characters. Required for the reason other.",
+      "optional": true
+    },
+    {
+      "name": "correlation",
+      "description": "With signal emit: a UUID. While a signal with it is pending, that signal is returned instead of a new one.",
       "optional": true
     },
     {

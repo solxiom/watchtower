@@ -30,6 +30,8 @@ export interface WatchObserverConfig {
     readonly notify: WatchObserverNotify;
     readonly reviewRetry: boolean;
     readonly sessionAlert: boolean;
+    /** Passes an announced outcome may stay unrecorded before it needs attention. */
+    readonly signalEscalateAfter: number;
 }
 
 export class WatchObserverConfigError extends Error {
@@ -68,7 +70,8 @@ export function parseWatchObserverConfig(config: Config): WatchObserverConfig | 
         graceMin: integer(config, '_BLOCKED_GRACE_MIN', 30, 0, 10_080),
         notify: oneOf(config, '_NOTIFY', WATCH_OBSERVER_NOTIFY_MODES, 'log'),
         reviewRetry: toggle(config, '_REMEDY_REVIEW_RETRY', false),
-        sessionAlert: toggle(config, '_REMEDY_SESSION_ALERT', true)
+        sessionAlert: toggle(config, '_REMEDY_SESSION_ALERT', true),
+        signalEscalateAfter: integer(config, '_SIGNAL_ESCALATE_AFTER', 2, 1, 96)
     });
 }
 

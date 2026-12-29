@@ -96,3 +96,5 @@ export type {
 } from './coordinator/index.js';
 
 export {WorkerEventWriter} from './workerEvents/index.js';
+export {WorkerSignalEmitter, WorkerSignalInbox} from './workerSignals/index.js';
+export type {EmittedWorkerSignal} from './workerSignals/index.js';

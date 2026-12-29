@@ -10,7 +10,7 @@
  * account's CLI on `PATH`; its script is a constant and values are positional.
  */
 import {userInfo} from 'node:os';
-import type {WatchObserverModelProfile} from '../../../contracts/watchObserver.js';
+import {MAX_OBSERVER_LINE, type WatchObserverModelProfile} from '../../../contracts/watchObserver.js';
 import {isObserverModel, observerConversationCommand} from '../endpoint/observerCliCommands.js';
 import {NirvanaProcessInvoker} from '../leaf/NirvanaProcessInvoker.js';
 import type {RuntimeProcessInvoker} from '../leaf/runtimeProcessPorts.js';
@@ -37,7 +37,6 @@ export interface ObserverAgentSessionOptions {
 
 const DEFAULT_TIMEOUT_MS = 5_000;
 const ENTER_DELAY_MS = 500;
-const MAX_LINE = 4096;
 /** The `-observe-` part keeps this adapter away from every worker session. */
 const SESSION = /^[a-z0-9][a-z0-9-]{0,15}-observe-[A-Za-z0-9][A-Za-z0-9_-]{0,110}$/u;
 const OS_USER = /^[a-z_][a-z0-9_-]{0,31}$/u;
@@ -73,7 +72,7 @@ export class ObserverAgentSession {
     /** Types one literal line and submits it. */
     async send(session: string, line: string): Promise<boolean> {
         assertSession(session);
-        if (line.length === 0 || line.length > MAX_LINE || /\p{Cc}/u.test(line)) throw new TypeError('The observer takes one bounded line.');
+        if (line.length === 0 || line.length > MAX_OBSERVER_LINE || /\p{Cc}/u.test(line)) throw new TypeError('The observer takes one bounded line.');
         const target = `=${session}:`;
         // tmux reads a trailing `;` of an argument as its command separator.
         if (!await this.tmux('send-keys', '-t', target, '-l', '--', line.replace(/;$/u, '\\;'))) return false;

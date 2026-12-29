@@ -1,8 +1,9 @@
 /** Stamps one finding as a record, reports it durably, and then prints it. */
 import type {WatchSink} from '../WatchAttachment.js';
-import type {BatchEvidence} from './batchEvidence.js';
+import type {WorkerAgentSignalRecordV1} from '../../../../contracts/workerSignals.js';
+import type {BatchEvidence, SessionEvidence} from './batchEvidence.js';
 import {
-    renderWatchObservation, type ObserveFinding, type ObserveTrigger, type WatchObservation
+    renderWatchObservation, type ObservedSignal, type ObserveFinding, type ObserveTrigger, type WatchObservation
 } from './watchObserveContracts.js';
 
 export interface ObservationRecorderOptions {
@@ -16,6 +17,8 @@ export interface Look {
     readonly finding: ObserveFinding;
     readonly layer: WatchObservation['layer'];
     readonly evidence: BatchEvidence | null;
+    /** The signal that caused the look; its session is the one that was looked at. */
+    readonly signal?: {readonly record: WorkerAgentSignalRecordV1; readonly tmux: SessionEvidence | null};
 }
 
 export class ObservationRecorder {
@@ -27,15 +30,17 @@ export class ObservationRecorder {
         return written;
     }
 
-    private stamp(trigger: ObserveTrigger, batchId: string | null, {finding, layer, evidence}: Look): WatchObservation {
+    private stamp(trigger: ObserveTrigger, batchId: string | null, {finding, layer, evidence, signal}: Look): WatchObservation {
         const {laneId, clock, ids} = this.options;
+        const tmux = signal === undefined ? evidence?.tmux : signal.tmux;
         return {
             schemaVersion: 1, observationId: ids.nextObservationId(), laneId, at: clock.now().toISOString(),
-            trigger, batchId, session: evidence?.session ?? null,
+            trigger, batchId, session: signal?.record.session ?? evidence?.session ?? null,
             dispatchEdgeId: evidence?.edge?.edgeId ?? null, verdict: finding.verdict, codes: finding.codes,
             route: evidence?.route.state === 'routed' ? evidence.route.route : null, layer, summary: finding.summary,
             recommendedOperatorSteps: finding.recommendedOperatorSteps,
-            evidenceRefs: {pane: evidence?.tmux.state === 'captured' ? evidence.tmux.pane.ref : null}
+            ...signal === undefined ? {} : {workerSignal: signalRef(signal.record)},
+            evidenceRefs: {pane: tmux?.state === 'captured' ? tmux.pane.ref : null}
         };
     }
 
@@ -48,4 +53,9 @@ export class ObservationRecorder {
             return {...record, codes: [...record.codes, 'OBSERVE_JOURNAL_FAILED']};
         }
     }
+}
+
+/** The agent's message is quoted in the summary only. */
+function signalRef({signalId, sequence, emittedAt, role, reason}: WorkerAgentSignalRecordV1): ObservedSignal {
+    return {signalId, sequence, emittedAt, role, reason};
 }

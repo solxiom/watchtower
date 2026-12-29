@@ -14,6 +14,7 @@ import type {WatchSink} from '../WatchAttachment.js';
 import type {ObservationRecorder} from './ObservationRecorder.js';
 import type {BatchLooks} from './BatchLooks.js';
 import type {ObserverAutomation} from './ObserverAutomation.js';
+import type {WorkerSignalRound} from './WorkerSignalRound.js';
 import {noticeFinding as notice} from './observeFinding.js';
 import type {
     ObserveFinding, ObservedPass, ObserveTrigger, WatchObservation, WatchObservePointer, WatchPassObserver
@@ -25,6 +26,7 @@ export interface WatchLaneObserverOptions {
     readonly looks: Pick<BatchLooks, 'take'>;
     readonly recorder: Pick<ObservationRecorder, 'record'>;
     readonly automation: ObserverAutomation;
+    readonly signals: Pick<WorkerSignalRound, 'run'>;
     /** Whether the previous heartbeat is older than two intervals. */
     readonly watcherStale: () => boolean;
 }
@@ -67,6 +69,8 @@ export class WatchLaneObserver implements WatchPassObserver {
             .map(({batchId, reason}) => [batchId, reason ?? 'WATCH_REVIEW_LAUNCH_FAILED']));
         const free = this.pending === 0;
         this.run(async () => { this.options.automation.reconcile(pass); });
+        // Before the lifecycle looks: an agent that asked waits for no launch probe.
+        if (free) this.run(async () => { this.point(await this.options.signals.run({...attachment, config, pass})); });
         this.schedule(attachment, config, pass, free);
         if (free) this.beat(attachment, config, pass);
         return this.last;

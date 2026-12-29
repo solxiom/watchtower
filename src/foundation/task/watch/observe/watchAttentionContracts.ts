@@ -22,6 +22,9 @@ interface AttentionSubject {
     readonly batchId: string | null;
     readonly dispatchEdgeId: string | null;
     readonly dispatcherRef: string | null;
+    /** What made the watcher look. */
+    readonly source: 'observation' | 'worker-signal';
+    readonly signalId: string | null;
 }
 
 export interface AttentionRecord extends AttentionSubject {

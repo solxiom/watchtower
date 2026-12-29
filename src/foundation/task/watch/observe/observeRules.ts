@@ -32,9 +32,14 @@ export interface RuleJudgement {
 
 export function judgeWorker(evidence: BatchEvidence): RuleJudgement {
     const route = routeCodes(evidence);
-    const pane = evidence.tmux.state === 'captured' ? judgePane(evidence.tmux.pane) : judgeMissingPane(evidence.tmux.state);
+    const pane = judgeSession(evidence.tmux);
     const attention = pane.verdict === 'attention' || route.some((code) => ROUTE_ATTENTION.includes(code));
     return {verdict: attention ? 'attention' : route.length > 0 ? 'unknown' : pane.verdict, codes: [...route, ...pane.codes]};
+}
+
+/** What a session shows, without a route or a batch. */
+export function judgeSession(tmux: SessionEvidence): RuleJudgement {
+    return tmux.state === 'captured' ? judgePane(tmux.pane) : judgeMissingPane(tmux.state);
 }
 
 /** Whether a later look could still change the finding while a worker is starting. */

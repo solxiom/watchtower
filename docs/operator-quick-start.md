@@ -21,12 +21,12 @@ npm install -g ./dist
 wt version --json
 ```
 
-Confirm **`cliVersion`** is **`0.1.5`** and matches `dist/package.json` after `nvb dist`.
+Confirm **`cliVersion`** is **`0.1.6`** and matches `dist/package.json` after `nvb dist`.
 `runtimeVersion` / `knowledgeVersion` in `wt version --json` reflect the **newest
 staged** copy under `${WATCHTOWER_DATA_HOME}` (often still **0.1.4** until a lane
-inits or upgrades with `--runtime=0.1.5`). The packaged targets are in
-`dist/runtime/manifest.json` and `dist/knowledge/manifest.json` (**0.1.5** on current
-`main`). Use **`0.1.5`** in the `--runtime=` flag below for new inits.
+inits or upgrades with `--runtime=0.1.6`). The packaged targets are in
+`dist/runtime/manifest.json` and `dist/knowledge/manifest.json` (**0.1.6** on current
+`main`). Use **`0.1.6`** in the `--runtime=` flag below for new inits.
 
 ## Prepare the control home
 
@@ -42,7 +42,7 @@ wt init <lane-slug> \
   --impl-pack=<path-to-pack> \
   --coordinator-routing=<path-to-routing.json> \
   --scope=<path-to-scope.json> \
-  --runtime=0.1.5
+  --runtime=0.1.6
 ```
 
 The `--runtime` value must equal the `runtimeVersion` field from `wt version
@@ -196,6 +196,25 @@ Each handoff is reviewed in a new session, and the watcher never closes a finish
 `WATCH_REVIEW_SESSION_STALE` in `reviewLaunches` lists finished sessions in
 `staleSessions`. The new review is already running, so close them when you have read them.
 
+Agents launched by runtime 0.1.6 also say when they stop, with `wt worker signal emit`. The
+next watch pass looks at that session and reports it with `"source":"worker-signal"`:
+
+| The agent said | What to do |
+|----------------|------------|
+| `blocked`, `question`, `other` | Read `summary`, attach to `session`, and answer there |
+| `outcome-ready`, `handoff-pending`, `review-done` | Nothing at first. After `SIGNAL_OUTCOME_UNRECORDED` with `attention`, have the agent run `wt worker event append` |
+| `idle` | Nothing, unless another code needs you |
+
+You can signal for an agent that you started by hand, too:
+
+```sh
+wt worker signal emit --workspace=/work/home --lane=my-lane --role=other \
+  --session=my-session --reason=question --message='Which port?' --json
+```
+
+The lane's own `coordinator/launch-*.sh` copies do not contain this rule. It reaches an
+existing lane with `wt upgrade --lane=<slug> --to=0.1.6 --apply`.
+
 If you take over a session, stop its alarms with `wt watch guard ack --edge=<id>`.
 
 Optional settings: `WATCH_OBSERVER_BLOCKED_GRACE_MIN` (default 30) sets how long a blocker
@@ -211,13 +230,13 @@ Upstream Watchtower work for **`wt watch`** on M1 lanes is **complete on `main`*
 (see `docs/agent/briefs/README.md`). Close G0 on the operator machine:
 
 1. Rebuild and install globally **as `kavan`**: `nvb dist` then `npm install -g ./dist`.
-2. `wt version --json` — expect **`cliVersion` `0.1.5`**; stage runtime **0.1.5** with
-   any `wt init … --runtime=0.1.5 --dry-run` (or lane `wt upgrade --to=0.1.5 --apply`)
-   before counting on poll/dispatch catalog bytes from **0.1.5**.
+2. `wt version --json` — expect **`cliVersion` `0.1.6`**; stage runtime **0.1.6** with
+   any `wt init … --runtime=0.1.6 --dry-run` (or lane `wt upgrade --to=0.1.6 --apply`)
+   before counting on poll/dispatch catalog bytes from **0.1.6**.
 3. On an existing lane, smoke: `wt status --lane=<slug>` and one `wt watch` attach tick
    (dashboard + mechanical `WATCH_TICK`; not full MSP dispatch until Mediora G1).
-4. Upgrade lanes pinned below **0.1.5** when you need worker launch footers or the
-   latest poll catalog: `wt upgrade --lane=<slug> --to=0.1.5 --apply` after staging.
+4. Upgrade lanes pinned below **0.1.6** when you need worker launch footers or the
+   latest poll catalog: `wt upgrade --lane=<slug> --to=0.1.6 --apply` after staging.
 
 Before production **`wt watch`** on Mediora, also confirm:
 
@@ -255,7 +274,7 @@ read `accepts[].reason`, fix the cause, and append a corrected accept.
 The packaged `runtime-nvb/leaves/coordinatorWorkerEvent.sh` takes the same flags
 (without `wt worker event append`). It delegates to `wt` on PATH. The imported
 legacy `coordinator-worker-event.sh` guide is superseded by this command.
-For an existing lane, first stage the packaged 0.1.5 runtime and compatible
+For an existing lane, first stage the packaged 0.1.6 runtime and compatible
 knowledge manifest using the first-init procedure above (an accepted pack supports
-`wt init … --runtime=0.1.5 --dry-run`). Then preview `wt upgrade --lane=<slug>
---to=0.1.5` and apply with `--apply` to receive the dispatch footer.
+`wt init … --runtime=0.1.6 --dry-run`). Then preview `wt upgrade --lane=<slug>
+--to=0.1.6` and apply with `--apply` to receive the dispatch footer.

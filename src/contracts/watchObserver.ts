@@ -16,6 +16,9 @@ export interface WatchObserverModelProfile {
     readonly effort: WorkerEffort;
 }
 
+/** The longest line typed into the observer agent's session. */
+export const MAX_OBSERVER_LINE = 4096;
+
 /** Written by the watcher on every observed pass and read by `wt status`. It decides nothing. */
 export const WATCH_OBSERVER_STATE_PATH = 'state/watch-observer.json';
 /** Two watch intervals: an older state file describes a watcher that no longer runs. */

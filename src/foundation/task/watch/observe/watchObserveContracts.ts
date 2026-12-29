@@ -6,6 +6,8 @@
  * or journal depends on one. Nothing in this module performs I/O.
  */
 
+import type {WorkerSignalReason, WorkerSignalRole} from '../../../../contracts/workerSignals.js';
+
 export const WATCH_OBSERVE_PREFIX = 'WATCH_OBSERVE';
 export const WATCH_OBSERVE_JOURNAL_PATH = 'reports/watch-observe.jsonl';
 
@@ -22,12 +24,18 @@ export const OBSERVE_RULE_CODES = [
     'LIFECYCLE_HANDOFF_NO_REVIEWER',
     'LIFECYCLE_DISPATCH_ZOMBIE',
     'LIFECYCLE_WATCHER_STALE',
+    // What an agent said when it stopped.
+    'SIGNAL_WORKER_BLOCKED',
+    'SIGNAL_WORKER_QUESTION',
+    'SIGNAL_WORKER_OTHER',
+    'SIGNAL_OUTCOME_UNRECORDED',
     // What the observer could not do. None of these describes the worker.
     'OBSERVE_CONFIG_INVALID',
     'OBSERVE_IN_FLIGHT_UNKNOWN',
     'OBSERVE_MODEL_UNAVAILABLE',
     'OBSERVE_JOURNAL_FAILED',
     'OBSERVE_AGENT_UNAVAILABLE',
+    'OBSERVE_SIGNALS_UNAVAILABLE',
     'OBSERVE_FAILED'
 ] as const;
 
@@ -37,7 +45,7 @@ export type ObserveModelCode = `MODEL_${string}`;
 export type ObserveCode = ObserveRuleCode | ObserveModelCode;
 
 export type ObserveVerdict = 'ok' | 'attention' | 'unknown';
-export type ObserveTrigger = 'attach' | 'post-dispatch' | 'heartbeat';
+export type ObserveTrigger = 'attach' | 'post-dispatch' | 'heartbeat' | 'worker-signal';
 
 export interface ObservedRoute {
     readonly model: string;
@@ -60,6 +68,15 @@ export interface ObserveFinding {
     readonly recommendedOperatorSteps: readonly string[];
 }
 
+/** The worker agent signal a `worker-signal` observation answers. */
+export interface ObservedSignal {
+    readonly signalId: string;
+    readonly sequence: number;
+    readonly emittedAt: string;
+    readonly role: WorkerSignalRole;
+    readonly reason: WorkerSignalReason;
+}
+
 export interface WatchObservation extends ObserveFinding {
     readonly schemaVersion: 1;
     readonly observationId: string;
@@ -72,6 +89,8 @@ export interface WatchObservation extends ObserveFinding {
     readonly dispatchEdgeId: string | null;
     readonly route: ObservedRoute | null;
     readonly layer: 'rules' | 'model';
+    /** Absent unless a signal caused the look. */
+    readonly workerSignal?: ObservedSignal;
     readonly evidenceRefs: {readonly pane: PaneEvidenceRef | null};
 }
 

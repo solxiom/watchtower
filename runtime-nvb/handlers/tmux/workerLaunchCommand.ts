@@ -94,8 +94,16 @@ function eventFooter(
     role: 'implementer' | 'reviewer', lead: string, tail: string
 ): string {
     if (!isSafePath(lane.laneDir) || !/^[a-f0-9-]{36}$/iu.test(lane.laneId)) throw new Error('WORKER_LANE_INVALID');
-    const command = `wt worker event append --workspace='${lane.laneDir}' --lane=${lane.laneId} `
-        + `--role=${role} --batch=${request.batchId} --session=${request.session}`;
+    const target = `--workspace='${lane.laneDir}' --lane=${lane.laneId} --role=${role} --batch=${request.batchId} --session=${request.session}`;
     const account = request.osUser === currentUser ? '' : ` Run wt commands as the lane-owning account ${currentUser}.`;
-    return `${account} ${lead} ${command} ${tail}`;
+    return `${account} ${lead} wt worker event append ${target} ${tail}${signalFooter(target, role)}`;
+}
+
+/** An agent that stops without a word is found only by a later heartbeat, so it says so itself. */
+function signalFooter(target: string, role: 'implementer' | 'reviewer'): string {
+    return ' Whenever you stop for any reason (finished turn, blocked, open question, outcome ready but not recorded yet, interrupted), '
+        + `also run this before you end the turn: wt worker signal emit ${target} --reason=idle --json. `
+        + "Instead of idle, use --reason=blocked or --reason=question with --message='<one line>' when you need someone, and "
+        + `--reason=${role === 'reviewer' ? 'review-done' : 'outcome-ready'} while your outcome is not recorded. `
+        + 'A signal never replaces the recorded outcome.';
 }

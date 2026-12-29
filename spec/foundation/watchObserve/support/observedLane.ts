@@ -25,6 +25,9 @@ import {writeObserverState} from '../../../../src/foundation/task/watch/observe/
 import {WATCH_ATTENTION_PATH, type EscalationOutcome, type WatchAttention} from '../../../../src/foundation/task/watch/observe/watchAttentionContracts.js';
 import {WatchLaneObserver} from '../../../../src/foundation/task/watch/observe/WatchLaneObserver.js';
 import type {WatchObservation} from '../../../../src/foundation/task/watch/observe/watchObserveContracts.js';
+import {WorkerSignalLooks} from '../../../../src/foundation/task/watch/observe/WorkerSignalLooks.js';
+import {WorkerSignalRound} from '../../../../src/foundation/task/watch/observe/WorkerSignalRound.js';
+import {WorkerSignalInbox} from '../../../../src/foundation/lane/index.js';
 import {readLaunchedHandoff, recordLaunchedHandoff} from '../../../../src/foundation/task/watch/review/reviewLaunchState.js';
 import {LANE_ID, NOW, durableEvent, makeLaneDir, planFor} from '../../coordinatorQueue/support/queueFixtures.js';
 
@@ -92,6 +95,8 @@ export class ObservedLane {
         recordLaunchedHandoff(this.laneDir, 'MSP-01', handoffEventId, session);
     }
 
+    inbox(): WorkerSignalInbox { return new WorkerSignalInbox(this.laneDir, this.clock); }
+
     looks(): BatchLooks {
         const {laneDir} = this;
         return new BatchLooks({
@@ -129,11 +134,17 @@ export class ObservedLane {
 
     observer(): WatchLaneObserver {
         let id = 0;
+        const looks = this.looks();
+        const automation = this.automation();
+        const recorder = new ObservationRecorder({
+            laneId: LANE_ID, append: (observation) => { appendObservation(this.laneDir, observation); },
+            clock: this.clock, ids: {nextObservationId: () => `obs-${++id}`}
+        });
         return new WatchLaneObserver({
-            config: () => parseWatchObserverConfig(this.settings), looks: this.looks(), automation: this.automation(),
-            recorder: new ObservationRecorder({
-                laneId: LANE_ID, append: (observation) => { appendObservation(this.laneDir, observation); },
-                clock: this.clock, ids: {nextObservationId: () => `obs-${++id}`}
+            config: () => parseWatchObserverConfig(this.settings), looks, automation, recorder,
+            signals: new WorkerSignalRound({
+                inbox: this.inbox(), governance: this.governance, recorder, automation,
+                looks: new WorkerSignalLooks({batches: looks, ...this.tmux()})
             }),
             watcherStale: () => this.stale
         });

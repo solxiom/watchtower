@@ -60,9 +60,9 @@
     {
       "name": "worker",
       "group": "basic",
-      "summary": "Append a durable worker lifecycle event.",
-      "description": "Record one worker outcome in the selected lane journal under its mutation lock.",
-      "usage": "wt worker event append --type=<handoff|blocked|accept|reject> --role=<implementer|reviewer> --batch=<id> --session=<id> [--commits=<json>] [--workspace=<path>] [--lane=<slug-or-uuid>] [--json] [--no-color]"
+      "summary": "Append a durable worker lifecycle event, or signal that an agent stopped.",
+      "description": "event append records one worker outcome in the selected lane journal under its mutation lock. signal emit tells the lane observer that an agent stopped; it records no outcome and changes no batch.",
+      "usage": "wt worker event append --type=<handoff|blocked|accept|reject> --role=<implementer|reviewer> --batch=<id> --session=<id> [--commits=<json>] [--workspace=<path>] [--lane=<slug-or-uuid>] [--json] [--no-color] | wt worker signal emit --role=<implementer|reviewer|coordinator-worker|other> --batch=<id> --session=<tmux-session> --reason=<idle|blocked|question|outcome-ready|review-done|handoff-pending|other> [--message=<text>] [--correlation=<uuid>] [--workspace=<path>] [--lane=<slug-or-uuid>] [--json] [--no-color]"
     },
     {
       "name": "events",

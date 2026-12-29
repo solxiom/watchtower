@@ -185,7 +185,7 @@ describe('the mechanical pass with an observer', () => {
 
     it('returns before a look that never ends', async () => {
         const observer = new WatchLaneObserver({
-            config: () => parseWatchObserverConfig({WATCH_OBSERVE: 'on'}), automation: lane.automation(), watcherStale: () => false,
+            config: () => parseWatchObserverConfig({WATCH_OBSERVE: 'on'}), automation: lane.automation(), signals: {run: async () => []}, watcherStale: () => false,
             looks: {take: () => new Promise(() => undefined)} as Pick<BatchLooks, 'take'>,
             recorder: {record: () => { throw new Error('unreachable'); }}
         });

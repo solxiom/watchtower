@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "manifestId": "watchtower-runtime/v1",
-  "runtimeVersion": "0.1.5",
-  "minimumCliVersion": "0.1.5",
+  "runtimeVersion": "0.1.6",
+  "minimumCliVersion": "0.1.6",
   "compatibleLaneSchemaVersions": [
     1
   ],
@@ -12,7 +12,8 @@
     "0.1.2",
     "0.1.3",
     "0.1.4",
-    "0.1.5"
+    "0.1.5",
+    "0.1.6"
   ],
   "assets": [
     {
@@ -232,17 +233,17 @@
     },
     {
       "path": "handlers/tmux/tmuxEffectTask.ts",
-      "sha256": "sha256:95f3f51212d6197afc35af84db05609e0649470d434ffb90e4e0dc33bb60f38f",
+      "sha256": "sha256:3872d2f32a5a736ce1c9f85dfe75256f79aa02df0563196441a34324c21d253b",
       "mode": "0644"
     },
     {
       "path": "handlers/tmux/workerLaunchCommand.ts",
-      "sha256": "sha256:1a06bc7ea0984f88c810d50fea7c76f3a0201290e46b41fee1d39a50f2e9d286",
+      "sha256": "sha256:64392c3af3036430f6b1de3184ad73137d8480171486c8d417b6519afa9d5577",
       "mode": "0644"
     },
     {
       "path": "handlers/tmux/workerLaunchTask.ts",
-      "sha256": "sha256:3dcbd3ee8872e57ab5c8901ded23722b5935e278113d44c689dcd5db91203d30",
+      "sha256": "sha256:ef81421734b5e6f3e37c43e6dac4e9c39a8b0994d2aa0cd6d21c41a13140c682",
       "mode": "0644"
     },
     {
@@ -267,7 +268,7 @@
     },
     {
       "path": "nvb-manifest.json",
-      "sha256": "sha256:198b1383ab491be5859888a9ebb6c6aac42c5dc247f1c07312e89dbf6d9a9c18",
+      "sha256": "sha256:5359da323df20d6f61c4421c352c165ceffdec9c439923b0a2dc9e4f8cd7f261",
       "mode": "0644"
     },
     {
@@ -427,17 +428,17 @@
     },
     {
       "path": "schemas/tmuxEffectInput.schema.json",
-      "sha256": "sha256:86d987ee6cd2c74a8c7ea6abd0ab33d35439e7ef5867c2d353621c24486298dd",
+      "sha256": "sha256:8343c53a372f17532d32b1fc85fec5fc7b24353debc3415801f35e4b8e9c946a",
       "mode": "0644"
     },
     {
       "path": "schemas/tmuxEffectResult.schema.json",
-      "sha256": "sha256:ce8cad64aaeac32e20839f16723e16ae92101ffa51433c73c59de2b59885bc56",
+      "sha256": "sha256:82f62e67d888613f3c6de5c7100e14a2018a102a535fc0d3b08a817165684b5d",
       "mode": "0644"
     },
     {
       "path": "task-catalog.json",
-      "sha256": "sha256:074f3e3fc0c6f6f64386ab6a727477897a33136f7c385c9038c84922b54a7588",
+      "sha256": "sha256:2a71a08866cf0c5d54ac4e09086cc0e27cf08b435238cc17c687fa966252e773",
       "mode": "0644"
     },
     {

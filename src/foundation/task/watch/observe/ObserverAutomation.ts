@@ -11,6 +11,7 @@ import type {DispatchEdge} from '../../../../contracts/watchDispatchEdges.js';
 import type {WatchObserverConfig} from '../../../parsing/index.js';
 import type {DispatchEdgeLedger} from '../guard/DispatchEdgeLedger.js';
 import type {WatchSink} from '../WatchAttachment.js';
+import type {BatchEvidence} from './batchEvidence.js';
 import type {AttentionNotifier} from './AttentionNotifier.js';
 import {laneCard, needsPerson, type ObservedBatch} from './laneCard.js';
 import type {ObserverAgent, ObserverAgentState, ObserverAgentTarget} from './ObserverAgent.js';
@@ -31,6 +32,8 @@ export interface ObserverAutomationOptions {
 export class ObserverAutomation {
     private readonly latest = new Map<string | null, ObservedBatch>();
     private readonly retries = new Set<string>();
+    /** Signals answered since the last beat. */
+    private signals: readonly WatchObservation[] = [];
 
     constructor(private readonly options: ObserverAutomationOptions) {}
 
@@ -64,6 +67,13 @@ export class ObserverAutomation {
         if (batchId !== null && config.reviewRetry && codes.includes('LIFECYCLE_HANDOFF_NO_REVIEWER')) this.retries.add(batchId);
     }
 
+    /** The look a signal caused. It counts as a look at the batch only when the batch waits for that session. */
+    async signalled(sink: WatchSink, config: WatchObserverConfig, observation: WatchObservation, evidence: BatchEvidence | null): Promise<void> {
+        this.signals = [...this.signals, observation];
+        if (evidence !== null) return await this.recorded(sink, config, observation, evidence.edge);
+        if (observation.verdict === 'attention') await this.options.notifier.notify(sink, config.notify, observation, null).catch(() => undefined);
+    }
+
     /** The lane itself is healthy again. */
     settleLane(): void {
         this.forget(null);
@@ -72,12 +82,15 @@ export class ObserverAutomation {
     /** Refreshes the state file and the agent. `null` when the lane keeps no agent. */
     async beat(config: WatchObserverConfig, {inFlight}: ObservedPass): Promise<ObserverAgentState | null> {
         const observed = [...this.latest.values()];
-        const phase: WatchObserverRecordedPhase = observed.some(needsPerson) ? 'attention'
+        const signals = this.signals;
+        this.signals = [];
+        const asked = signals.some(({verdict}) => verdict === 'attention');
+        const phase: WatchObserverRecordedPhase = asked || observed.some(needsPerson) ? 'attention'
             : inFlight !== null && inFlight.length > 0 ? 'watching' : 'idle';
         contain(() => { this.options.writeState({schemaVersion: 1, at: this.options.clock.now().toISOString(), phase}); });
         const target = this.options.agentTarget(config);
         if (target === null) return null;
-        return await this.options.agent.keep(target, laneCard(this.options.laneSlug, phase, this.queueDepth(), observed)).catch(() => 'failed' as const);
+        return await this.options.agent.keep(target, laneCard(this.options.laneSlug, phase, this.queueDepth(), observed, signals)).catch(() => 'failed' as const);
     }
 
     private forget(batchId: string | null): void {

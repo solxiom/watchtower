@@ -8,7 +8,7 @@ import {tmpdir, userInfo} from 'node:os';
 import {join} from 'node:path';
 import type {LeafInvocationResult} from '../../../src/contracts/leafRuntime.js';
 import {compileSchemaValidator} from '../../../src/foundation/task/runtime/laneTaskSchemaValidation.js';
-import {isWorkerLaunchRequest, workerSessionArguments, type WorkerLaunchRequest} from '../../../runtime-nvb/handlers/tmux/workerLaunchCommand.js';
+import {isWorkerLaunchRequest, workerSessionArguments, type ReviewerLaunchRequest, type WorkerLaunchRequest} from '../../../runtime-nvb/handlers/tmux/workerLaunchCommand.js';
 import {launchWorker} from '../../../runtime-nvb/handlers/tmux/workerLaunchTask.js';
 
 const REQUEST: WorkerLaunchRequest = {
@@ -58,6 +58,20 @@ describe('dispatch-worker command', () => {
         expect(args.at(-1)).toContain('When finished, record exactly one outcome using');
         expect(args.at(-1)).toContain("wt worker event append --workspace='/work/home/.watchtower/lanes/msp' --lane=11111111-1111-4111-8111-111111111111 --role=implementer --batch=MSP-01 --session=msp-batch-MSP-01 --type=handoff --json");
         expect(args.at(-1)).toContain('If blocked, use the same command with --type=blocked instead.');
+    });
+
+    it('tells both roles to signal whenever they stop, beside recording the outcome', () => {
+        const lane = {laneDir: '/work/home/.watchtower/lanes/msp', laneId: '11111111-1111-4111-8111-111111111111'};
+        const {workBrief, ...session} = REQUEST;
+        const reviewer: ReviewerLaunchRequest = {...session, operation: 'dispatch-reviewer', reviewBrief: workBrief, session: 'msp-review-MSP-01'};
+        for (const [request, role, ready] of [[REQUEST, 'implementer', 'outcome-ready'], [reviewer, 'reviewer', 'review-done']] as const) {
+            const prompt = workerSessionArguments(request, 'operator', lane).at(-1) ?? '';
+            const target = `--workspace='${lane.laneDir}' --lane=${lane.laneId} --role=${role} --batch=MSP-01 --session=${request.session}`;
+            expect(prompt).toContain(`wt worker event append ${target} --type=`);
+            expect(prompt).toContain(`wt worker signal emit ${target} --reason=idle --json.`);
+            expect(prompt).toContain("--reason=blocked or --reason=question with --message='<one line>'");
+            expect(prompt).toContain(`--reason=${ready} while your outcome is not recorded.`);
+        }
     });
 
     it('accepts exactly what its schema accepts', () => {

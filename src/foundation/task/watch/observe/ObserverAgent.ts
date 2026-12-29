@@ -8,7 +8,7 @@
  */
 import {createHash} from 'node:crypto';
 import type {WatchObserverModelProfile} from '../../../../contracts/watchObserver.js';
-import type {LaneCard} from './laneCard.js';
+import {cardLine, type LaneCard} from './laneCard.js';
 import {OBSERVER_AGENT_INSTRUCTION} from './observerAgentPrompt.js';
 
 export interface ObserverAgentOptions {
@@ -35,6 +35,7 @@ export type ObserverAgentState = 'started' | 'running' | 'waiting' | 'failed';
 
 const FIRST_RETRY_MS = 150_000;
 const LONGEST_RETRY_MS = 3_600_000;
+const MAX_UNTOLD = 8;
 /**
  * A typed card must never answer one of these. They are whole phrases of the CLIs' own dialogs, because the
  * agent's last reply stays on the screen and single words like "approve" would hold back every later card.
@@ -46,17 +47,21 @@ export class ObserverAgent {
     private nextStart = 0;
     /** What the running session was last told. */
     private told: string | null = null;
+    /** Signals no card has delivered yet. */
+    private untold: readonly object[] = [];
 
     constructor(private readonly options: ObserverAgentOptions) {}
 
     async keep(target: ObserverAgentTarget, card: LaneCard): Promise<ObserverAgentState> {
         const {sessions, terminal, clock} = this.options;
         const {session, osUser, model} = target;
-        const line = JSON.stringify(card);
-        const digest = createHash('sha256').update(line, 'utf8').digest('hex');
+        this.untold = [...this.untold, ...card.workerSignals].slice(-MAX_UNTOLD);
+        // A delivered signal leaves the next card. That alone is no news.
+        const digest = createHash('sha256').update(JSON.stringify({...card, workerSignals: []}), 'utf8').digest('hex');
+        const line = cardLine({...card, workerSignals: this.untold});
         if ((await sessions.listSessionNames()).includes(session)) {
             this.retryMs = FIRST_RETRY_MS;
-            if (this.told !== digest && await this.tell(session, line)) this.told = digest;
+            if ((this.told !== digest || this.untold.length > 0) && await this.tell(session, line)) this.delivered(digest);
             return 'running';
         }
         const now = clock.now().getTime();
@@ -65,8 +70,13 @@ export class ObserverAgent {
         this.retryMs = Math.min(this.retryMs * 2, LONGEST_RETRY_MS);
         this.told = null;
         if (!await terminal.start({...model, session, osUser, instruction: OBSERVER_AGENT_INSTRUCTION, state: line})) return 'failed';
-        this.told = digest;
+        this.delivered(digest);
         return 'started';
+    }
+
+    private delivered(digest: string): void {
+        this.told = digest;
+        this.untold = [];
     }
 
     private async tell(session: string, line: string): Promise<boolean> {

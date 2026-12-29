@@ -9,7 +9,7 @@ describe('watch observer settings', () => {
         expect(parse({WATCH_OBSERVER: 'off', WATCH_OBSERVER_EVERY: 'junk'})).toBeNull();
         expect(parse(ON)).toEqual({
             everyPasses: 2, delaySec: 20, tailBytes: 4096, model: null, agent: false, osUser: null, graceMin: 30, notify: 'log',
-            reviewRetry: false, sessionAlert: true
+            reviewRetry: false, sessionAlert: true, signalEscalateAfter: 2
         });
     });
 
@@ -31,7 +31,7 @@ describe('watch observer settings', () => {
 
     it('refuses an unusable value and names the key the operator wrote', () => {
         const refused: ReadonlyArray<readonly [string, string]> = [
-            ['WATCH_OBSERVER_EVERY', '0'], ['WATCH_OBSERVE_DELAY_SEC', '1.5'], ['WATCH_OBSERVER_TAIL_BYTES', '999999'],
+            ['WATCH_OBSERVER_EVERY', '0'], ['WATCH_OBSERVER_SIGNAL_ESCALATE_AFTER', '0'], ['WATCH_OBSERVE_DELAY_SEC', '1.5'], ['WATCH_OBSERVER_TAIL_BYTES', '999999'],
             ['WATCH_OBSERVER_MODEL', '--flag'], ['WATCH_OBSERVER_OS_USER', 'root'], ['WATCH_OBSERVER_NOTIFY', 'email'],
             ['WATCH_OBSERVER_AGENT', 'on'], ['WATCH_OBSERVER_BLOCKED_GRACE_MIN', '-1'], ['WATCH_OBSERVER_REMEDY_IMPLEMENTER_RELAUNCH', 'on']
         ];

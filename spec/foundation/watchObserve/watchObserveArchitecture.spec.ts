@@ -63,6 +63,13 @@ describe('lane observer authority boundary', () => {
         expect(guards.filter((name) => guard(name).includes('appendLaneLine(laneDir'))).toEqual(['dispatchEdgeFile.ts']);
     });
 
+    it('settles signals only through the inbox port it is given, and never emits one', () => {
+        expect(modules.filter((name) => source(name).includes('WorkerSignalInbox'))).toEqual(['watchObserveComposition.ts']);
+        for (const name of modules) {
+            expect(source(name)).withContext(name).not.toMatch(/WorkerSignalEmitter|WorkerEventWriter|workerSignalJournal|workerEventPersistence/u);
+        }
+    });
+
     it('can escalate only through the port it is given', () => {
         for (const name of modules) expect(source(name)).withContext(name).not.toMatch(/coordinator\/mutation|watchEscalation/u);
     });

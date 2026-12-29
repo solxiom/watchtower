@@ -69,6 +69,137 @@
         }
       },
       "additionalProperties": true
+    },
+    "workerAgentSignal": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "sequence",
+        "signalId",
+        "emittedAt",
+        "role",
+        "session",
+        "reason",
+        "status"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "signalId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "emittedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "role": {
+          "enum": [
+            "implementer",
+            "reviewer",
+            "coordinator-worker",
+            "other"
+          ]
+        },
+        "batchId": {
+          "$ref": "#/$defs/id"
+        },
+        "session": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$"
+        },
+        "reason": {
+          "enum": [
+            "idle",
+            "blocked",
+            "question",
+            "outcome-ready",
+            "review-done",
+            "handoff-pending",
+            "other"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "correlationId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "drained",
+            "superseded"
+          ]
+        },
+        "drainedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "observePassId": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "const": "other"
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "batchId"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "reason": {
+                "const": "other"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "message"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "pending"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "drainedAt": false,
+              "observePassId": false
+            }
+          },
+          "else": {
+            "required": [
+              "drainedAt",
+              "observePassId"
+            ]
+          }
+        }
+      ]
     }
   }
 }
