@@ -17,7 +17,7 @@ const L4_RUNTIME_SUBCAPSULE = /from\s+['"]\.\.\/runtime\/(catalog|distribution|k
 const OWNED_MODULE_LIMIT = 200;
 
 describe('status domain inventory (FR-17)', () => {
-    it('owns exactly twenty-seven modules plus the barrel', () => {
+    it('owns exactly twenty-eight modules plus the barrel', () => {
         const modules = OWNED_MODULES.map((file) => relative(STATUS_DIR, file)).sort();
         expect(modules).toEqual([
             'StatusAcceptedInputInspector.ts',
@@ -29,6 +29,7 @@ describe('status domain inventory (FR-17)', () => {
             'StatusEventProjection.ts',
             'StatusLaneInputReader.ts',
             'StatusLiveObserver.ts',
+            'StatusObserverProjection.ts',
             'StatusPackAcceptanceAuthority.ts',
             'StatusPackContractReader.ts',
             'StatusPackFileInventory.ts',

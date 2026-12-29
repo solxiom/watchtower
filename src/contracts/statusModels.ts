@@ -1,3 +1,5 @@
+import type {DispatchGuardStatus} from './watchDispatchEdges.js';
+import type {StatusObserverView} from './watchObserver.js';
 import type {EffectPhase} from './effects.js';
 import type {JsonObject} from './types.js';
 
@@ -237,6 +239,11 @@ export interface StatusBatchWorker extends JsonObject {
     readonly phase: StatusBatchPhase | null;
     readonly dispatchPhase: EffectPhase | null;
     readonly osUser: string | null;
+    /** Whether the lane observer still watches the launch of this session. */
+    readonly guarded: boolean;
+    readonly guardSince: string | null;
+    readonly guardStatus: DispatchGuardStatus | null;
+    readonly dispatchEdgeId: string | null;
 }
 
 export interface StatusRelatedLane extends JsonObject {
@@ -267,6 +274,8 @@ export interface LaneStatusV1 extends JsonObject {
     readonly batchProgress: StatusBatchProgress;
     readonly activeBatch: StatusActiveBatchView | null;
     readonly batchWorkers: readonly StatusBatchWorker[];
+    /** `null` unless the lane keeps an observer agent. */
+    readonly observer: StatusObserverView | null;
     readonly batches: readonly StatusBatchView[];
     readonly relatedLanes: readonly StatusRelatedLane[];
     readonly conflicts: readonly StatusConflictView[];

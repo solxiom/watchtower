@@ -14,8 +14,9 @@
  * none may end the attachment. Dispatch alone needs both of the others, because an
  * unread journal may hold the event that forbids it.
  *
- * An optional advisory observer is told what the finished pass saw. It is asked
- * for nothing: no stage reads its answer, and its failure changes no outcome.
+ * An optional advisory observer is told what the finished pass saw. One stage asks
+ * it one thing: which stuck handoffs the lane's settings let review-launch try
+ * again. Its failure changes no outcome.
  */
 import type {TriggerCandidate} from '../../../contracts/coordinatorReplay.js';
 import type {LaneRuntimeContext} from '../../../contracts/taskRuntime.js';
@@ -33,6 +34,7 @@ import {
 } from './watchMechanicalContracts.js';
 import type {WatchObservePointer, WatchPassObserver} from './observe/watchObserveContracts.js';
 import type {WatchReviewAutoLauncher} from './review/WatchReviewAutoLauncher.js';
+import type {WatchReviewLaunchReport} from './review/watchReviewContracts.js';
 import {routeWatchEvent} from './watchTriggerRouting.js';
 
 export interface ForegroundWatchMechanicalCycleOptions {
@@ -60,7 +62,7 @@ export class ForegroundWatchMechanicalCycle implements WatchMechanicalCycle {
         const poll = await attempt('poll', failures, async () =>
             this.poller(await this.options.packRevision(), cancellation, accepts).poll());
         const reviewLaunches = await attempt('review-launch', failures, async () =>
-            await (this.options.reviewLauncher?.run(this.options.context(), !cancellation.aborted) ?? []));
+            await (this.options.reviewLauncher?.run(this.options.context(), !cancellation.aborted, this.reviewRetries()) ?? []));
         const ready = await attempt('ready-set', failures, () => this.options.readySet.project());
         const batchId = ready?.classification === 'unique' ? ready.candidateBatchIds[0] : undefined;
         const dispatch = batchId === undefined || cancellation.aborted ? null
@@ -70,15 +72,22 @@ export class ForegroundWatchMechanicalCycle implements WatchMechanicalCycle {
         return Object.freeze({
             at, poll, accepts: Object.freeze(accepts), ready, dispatch, failures: Object.freeze(failures),
             deferred: Object.freeze([...held ? [WATCHER_ACCEPT_DEFERRED] : [], ...waiting ? [WATCHER_DISPATCH_DEFERRED] : []]),
-            observe: this.observe(ready, dispatch),
+            observe: this.observe(ready, dispatch, reviewLaunches ?? []),
+            observerSession: this.options.observer?.agentSession?.() ?? undefined,
             reviewLaunches: reviewLaunches ?? undefined
         });
     }
 
-    private observe(ready: WatchReadySummary | null, dispatch: WatchDispatchReport | null): WatchObservePointer | undefined {
+    private reviewRetries(): ReadonlySet<string> {
+        return this.options.observer?.reviewRetries?.() ?? new Set();
+    }
+
+    private observe(
+        ready: WatchReadySummary | null, dispatch: WatchDispatchReport | null, reviews: readonly WatchReviewLaunchReport[]
+    ): WatchObservePointer | undefined {
         try {
             return this.options.observer?.afterPass({
-                inFlight: ready?.inFlight ?? null, launched: dispatch?.status === 'dispatched' ? dispatch.batchId : null
+                inFlight: ready?.inFlight ?? null, launched: dispatch?.status === 'dispatched' ? dispatch.batchId : null, reviews
             }) ?? undefined;
         } catch {
             return undefined;

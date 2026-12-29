@@ -39,6 +39,7 @@ export {
     WatchDispatchRefusal,
     WatchPreflight,
     WatchAttachment,
+    WatchGuardService,
     WatchHeartbeat,
     WatchMechanicalLoop,
     createWatchMechanicalLoop,

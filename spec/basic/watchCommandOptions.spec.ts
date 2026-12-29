@@ -52,4 +52,14 @@ describe('parseWatchCommandOptions', function () {
     it('rejects a duplicated flag', function () {
         expectCode(() => parseWatchCommandOptions(makeArgMap(['--lane=a', '--lane=b'])), 'ERR_INVALID_ARGUMENT');
     });
+
+    it('parses a guard acknowledgement and refuses an incomplete or foreign one', function () {
+        const edge = 'edge-0123456789abcdef';
+        expect(parseWatchCommandOptions(makeArgMap(['guard', 'ack', `--edge=${edge}`, '--lane=a'])))
+            .toEqual({noColor: false, lane: 'a', acknowledgeEdge: edge});
+        for (const args of [['guard'], ['guard', 'ack'], ['guard', `--edge=${edge}`], ['ack', `--edge=${edge}`], [`--edge=${edge}`],
+            ['guard', 'ack', '--edge=nope'], ['guard', 'ack', `--edge=${edge}`, '--edge=edge-ffffffffffffffff']]) {
+            expectCode(() => parseWatchCommandOptions(makeArgMap(args)), 'ERR_INVALID_ARGUMENT');
+        }
+    });
 });

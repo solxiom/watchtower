@@ -1,6 +1,6 @@
 /** Stamps one finding as a record, reports it durably, and then prints it. */
 import type {WatchSink} from '../WatchAttachment.js';
-import type {BatchEvidence} from './observeRules.js';
+import type {BatchEvidence} from './batchEvidence.js';
 import {
     renderWatchObservation, type ObserveFinding, type ObserveTrigger, type WatchObservation
 } from './watchObserveContracts.js';
@@ -31,7 +31,8 @@ export class ObservationRecorder {
         const {laneId, clock, ids} = this.options;
         return {
             schemaVersion: 1, observationId: ids.nextObservationId(), laneId, at: clock.now().toISOString(),
-            trigger, batchId, session: evidence?.session ?? null, verdict: finding.verdict, codes: finding.codes,
+            trigger, batchId, session: evidence?.session ?? null,
+            dispatchEdgeId: evidence?.edge?.edgeId ?? null, verdict: finding.verdict, codes: finding.codes,
             route: evidence?.route.state === 'routed' ? evidence.route.route : null, layer, summary: finding.summary,
             recommendedOperatorSteps: finding.recommendedOperatorSteps,
             evidenceRefs: {pane: evidence?.tmux.state === 'captured' ? evidence.tmux.pane.ref : null}

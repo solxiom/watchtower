@@ -1,4 +1,5 @@
 import type {LaneStatusV1, StatusWarningCode, WorkerEventRecord} from '../../contracts/index.js';
+import type {DispatchEdge} from '../../contracts/watchDispatchEdges.js';
 import {StatusActiveBatch} from './StatusActiveBatch.js';
 import {StatusBatchRollup, type StatusRolledBatch} from './StatusBatchRollup.js';
 import {StatusBatchWorkers} from './StatusBatchWorkers.js';
@@ -11,6 +12,7 @@ export interface StatusBatchDashboardInput {
     readonly declaredBatch: string | null;
     readonly events: readonly WorkerEventRecord[];
     readonly sessionNames: readonly string[] | null;
+    readonly edges: readonly DispatchEdge[];
 }
 
 export type StatusBatchDashboardResult = Pick<LaneStatusV1, 'batchProgress' | 'activeBatch' | 'batchWorkers' | 'batches'>;
@@ -24,10 +26,10 @@ export class StatusBatchDashboard {
     constructor(private readonly source: StatusBatchEvidenceSource = unavailableBatchEvidence) {}
 
     async project(input: StatusBatchDashboardInput, warnings: StatusWarningCode[]): Promise<StatusBatchDashboardResult> {
-        const {lane, prefix, declaredBatch, events, sessionNames} = input;
+        const {lane, prefix, declaredBatch, events, sessionNames, edges} = input;
         const evidence = await this.source.read(lane);
         const {rows, progress, views} = this.rollup.project({laneId: lane.laneId, evidence, events, declaredBatch});
-        const batchWorkers = this.workers.project({prefix, rows, evidence, sessionNames});
+        const batchWorkers = this.workers.project({prefix, rows, evidence, edges, sessionNames});
         const activeBatch = this.active.project(rows, declaredBatch, batchWorkers);
         if (evidence.graph === null) warnings.push('PACK_INDEX_UNAVAILABLE');
         if (evidence.effects === null) warnings.push('EFFECT_JOURNAL_UNAVAILABLE');

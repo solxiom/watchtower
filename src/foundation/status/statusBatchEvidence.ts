@@ -82,10 +82,16 @@ export function isUnresolved(launch: StatusBatchLaunch | null): boolean {
  * outcome; an unresolved launch outranks a verified one, which outranks a
  * failure, exactly as the watcher judges whether it may launch again.
  */
+/** Reviewer auto-launch uses the same effect type but a different policy; it must not govern implementer dispatch. */
+export function isImplementerDispatchLaunch(record: EffectJournalRecord): boolean {
+    return record.payload.effect === 'dispatch-batch' && record.policyVersion !== 'watch-auto-review-v1';
+}
+
 export function governingLaunch(effects: readonly EffectJournalRecord[], batchId: string): StatusBatchLaunch | null {
     const launches = new Map<string, StatusBatchLaunch>();
-    for (const {eventId, at, payload} of effects) {
-        if (payload.effect !== 'dispatch-batch' || !payload.targetIds.includes(batchId)) continue;
+    for (const record of effects) {
+        const {eventId, at, payload} = record;
+        if (!isImplementerDispatchLaunch(record) || !payload.targetIds.includes(batchId)) continue;
         const startedAt = launches.get(payload.idempotencyKey)?.startedAt ?? at;
         launches.set(payload.idempotencyKey, {phase: payload.phase, eventId, startedAt});
     }

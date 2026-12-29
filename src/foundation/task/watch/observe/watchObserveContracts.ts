@@ -2,9 +2,8 @@
  * Closed vocabulary and line grammar for the advisory lane observer
  * (`docs/spec/v1.md` §11.4, "Lane observation (non-authoritative)").
  *
- * An observation is a remark for an operator. Nothing in Watchtower reads one
- * back: no cursor, queue, authorization, or journal depends on it. Nothing in
- * this module performs I/O.
+ * An observation is a remark for an operator. No cursor, queue, authorization,
+ * or journal depends on one. Nothing in this module performs I/O.
  */
 
 export const WATCH_OBSERVE_PREFIX = 'WATCH_OBSERVE';
@@ -18,11 +17,17 @@ export const OBSERVE_RULE_CODES = [
     'PANE_UNSUPPORTED_MODEL',
     'PANE_IDLE_AFTER_DISPATCH',
     'OBSERVE_CAPTURE_FAILED',
+    // A batch or its watcher is stuck, whatever a worker already recorded.
+    'LIFECYCLE_BLOCKED_STALE',
+    'LIFECYCLE_HANDOFF_NO_REVIEWER',
+    'LIFECYCLE_DISPATCH_ZOMBIE',
+    'LIFECYCLE_WATCHER_STALE',
     // What the observer could not do. None of these describes the worker.
     'OBSERVE_CONFIG_INVALID',
     'OBSERVE_IN_FLIGHT_UNKNOWN',
     'OBSERVE_MODEL_UNAVAILABLE',
     'OBSERVE_JOURNAL_FAILED',
+    'OBSERVE_AGENT_UNAVAILABLE',
     'OBSERVE_FAILED'
 ] as const;
 
@@ -63,6 +68,8 @@ export interface WatchObservation extends ObserveFinding {
     readonly trigger: ObserveTrigger;
     readonly batchId: string | null;
     readonly session: string | null;
+    /** The launch whose session was looked at, when the watcher made that launch. */
+    readonly dispatchEdgeId: string | null;
     readonly route: ObservedRoute | null;
     readonly layer: 'rules' | 'model';
     readonly evidenceRefs: {readonly pane: PaneEvidenceRef | null};
@@ -80,11 +87,17 @@ export interface ObservedPass {
     readonly inFlight: readonly string[] | null;
     /** The batch this pass launched, if it launched one. */
     readonly launched: string | null;
+    /** What the review-launch stage reported for each handoff it considered. */
+    readonly reviews: readonly {readonly batchId: string; readonly status: string; readonly reason: string | null}[];
 }
 
 /** The port the mechanical cycle notifies. It must return at once and must not throw. */
 export interface WatchPassObserver {
     afterPass(pass: ObservedPass): WatchObservePointer | null;
+    /** Handoffs whose review launch the lane's settings allow the review-launch stage to try again. */
+    reviewRetries?(): ReadonlySet<string>;
+    /** The observer agent's tmux session, `null` when the lane keeps none. */
+    agentSession?(): string | null;
 }
 
 export function renderWatchObservation(observation: WatchObservation): string {

@@ -2779,6 +2779,13 @@
           "minLength": 1,
           "type": "string"
         },
+        "dispatchEdgeId": {
+          "pattern": "^edge-[a-f0-9]{16}$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "dispatchPhase": {
           "enum": [
             "prepared",
@@ -2788,6 +2795,24 @@
             "uncertain",
             null
           ]
+        },
+        "guardSince": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "guardStatus": {
+          "enum": [
+            "active",
+            "attention",
+            "released",
+            null
+          ]
+        },
+        "guarded": {
+          "type": "boolean"
         },
         "osUser": {
           "type": [
@@ -2829,7 +2854,11 @@
         "present",
         "phase",
         "dispatchPhase",
-        "osUser"
+        "osUser",
+        "guarded",
+        "guardSince",
+        "guardStatus",
+        "dispatchEdgeId"
       ],
       "type": "object"
     },
@@ -3244,6 +3273,48 @@
       ],
       "type": "object"
     },
+    "statusObserver": {
+      "additionalProperties": false,
+      "properties": {
+        "launch": {
+          "const": "managed"
+        },
+        "osUser": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "phase": {
+          "enum": [
+            "idle",
+            "watching",
+            "attention",
+            "unknown"
+          ]
+        },
+        "present": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "role": {
+          "const": "observer"
+        },
+        "session": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "session",
+        "osUser",
+        "present",
+        "phase",
+        "launch"
+      ],
+      "type": "object"
+    },
     "statusOperatorSessions": {
       "additionalProperties": false,
       "properties": {
@@ -3435,6 +3506,16 @@
         "lifecycle": {
           "$ref": "#/$defs/statusLifecycle"
         },
+        "observer": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/statusObserver"
+            }
+          ]
+        },
         "packIntegrity": {
           "$ref": "#/$defs/statusPackIntegrity"
         },
@@ -3477,6 +3558,7 @@
         "batchProgress",
         "activeBatch",
         "batchWorkers",
+        "observer",
         "batches",
         "relatedLanes",
         "conflicts",

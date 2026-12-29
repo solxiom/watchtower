@@ -13,3 +13,5 @@ export {parseStateRecords} from './stateRecordParser.js';
 export {latest, parseJsonlStream} from './JsonlParser.js';
 export type {JsonlParseResult, JsonlWarning} from './JsonlParser.js';
 export type {ScalarKeyValue, ScalarQuoting} from './scalarLineParser.js';
+export {parseWatchObserverConfig, WatchObserverConfigError} from './watchObserverConfig.js';
+export type {WatchObserverConfig, WatchObserverNotify} from './watchObserverConfig.js';

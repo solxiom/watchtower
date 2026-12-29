@@ -1,4 +1,5 @@
 /** Phase, active-batch, and worker derivation over in-memory journals: every rule without I/O. */
+import type {DispatchEdge} from '../../src/contracts/watchDispatchEdges.js';
 import type {EffectJournalRecord, EffectPhase} from '../../src/contracts/effects.js';
 import type {StatusWarningCode, WorkerEventRecord} from '../../src/contracts/index.js';
 import {StatusBatchDashboard} from '../../src/foundation/status/StatusBatchDashboard.js';
@@ -37,13 +38,14 @@ interface Scenario {
     readonly events?: readonly WorkerEventRecord[];
     readonly sessions?: readonly string[] | null;
     readonly declared?: string;
+    readonly edges?: readonly DispatchEdge[];
 }
 
-async function run({evidence = {}, events = [], sessions = [], declared}: Scenario) {
+async function run({evidence = {}, events = [], sessions = [], declared, edges = []}: Scenario) {
     const warnings: StatusWarningCode[] = [];
     const full = {graph: graph(3), effects: [], osUsers: new Map<string, string>(), observer: 'kavan', ...evidence};
     const result = await new StatusBatchDashboard({async read() { return full; }}).project(
-        {lane: LANE, prefix: 'wt', declaredBatch: declared ?? null, events, sessionNames: sessions}, warnings);
+        {lane: LANE, prefix: 'wt', declaredBatch: declared ?? null, events, sessionNames: sessions, edges}, warnings);
     return {...result, warnings};
 }
 
@@ -123,7 +125,7 @@ describe('status batch workers', () => {
         const {batchWorkers, activeBatch, warnings} = await run({evidence: {effects: launched('B1')},
             sessions: ['wt-batch-B1', 'wt-batch-B9', 'other-batch-B2', 'wt-lane-a-watch']});
         expect<unknown>(batchWorkers).toEqual([{batchId: 'B1', session: 'wt-batch-B1', role: 'implementer', phase: 'dispatched',
-            dispatchPhase: 'verified', osUser: null, present: true}]);
+            dispatchPhase: 'verified', osUser: null, present: true, guarded: false, guardSince: null, guardStatus: null, dispatchEdgeId: null}]);
         expect(activeBatch?.workerPresent).toBeTrue();
         expect<unknown>(warnings).toEqual([]);
     });
@@ -137,6 +139,21 @@ describe('status batch workers', () => {
         ]);
         expect(activeBatch?.phase).toBe('handoff');
         expect(activeBatch?.session).toBe('wt-review-B1-reviewer');
+    });
+
+    it('shows who is still guarded, and only for the session that was launched', async () => {
+        const edge: DispatchEdge = {
+            schemaVersion: 1, edgeId: 'edge-0123456789abcdef', laneId: LANE_ID, kind: 'implementer-dispatch', dispatcherRef: 'watch-mechanical',
+            downstream: {role: 'implementer', batchId: 'B1', session: 'wt-batch-B1', osUser: 'w'}, dispatchedAt: at(1), guardSince: at(2),
+            causationId: 'e', guardStatus: 'attention', releasedAt: null, releaseReason: null
+        };
+        const guard = async (edges: readonly DispatchEdge[]) => {
+            const [{guarded, guardSince, guardStatus}] = (await run({evidence: {effects: launched('B1')}, edges})).batchWorkers;
+            return [guarded, guardSince, guardStatus];
+        };
+        expect<unknown>(await guard([edge])).toEqual([true, at(2), 'attention']);
+        expect<unknown>(await guard([edge, {...edge, guardStatus: 'released'}])).toEqual([false, null, 'released']);
+        expect<unknown>(await guard([{...edge, downstream: {...edge.downstream, session: 'old-batch-B1'}}])).toEqual([false, null, null]);
     });
 
     it('keeps an accepted batch only while its session lingers', async () => {

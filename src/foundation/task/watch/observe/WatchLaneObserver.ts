@@ -5,37 +5,34 @@
  * The mechanical cycle tells it what a pass saw and continues at once: looks run
  * on this class's own chain, so a slow tmux or model delays no poll, and a
  * failure becomes an `unknown` observation instead of a failed stage. It holds
- * no effect, authorization, or journal capability; a report line is its only
- * output. Stopping aborts the waits and the model call and settles the chain.
+ * no effect, authorization, or journal capability; `ObserverAutomation` owns what
+ * follows from a look. Stopping aborts the waits and the model call and settles
+ * the chain.
  */
+import {WatchObserverConfigError, type WatchObserverConfig} from '../../../parsing/index.js';
 import type {WatchSink} from '../WatchAttachment.js';
-import type {Look, ObservationRecorder} from './ObservationRecorder.js';
-import {ObserveConfigError, type ObserveConfig, type ObserveModelProfile} from './observeConfig.js';
-import {isUnsettled, judgeBatch, type BatchEvidence} from './observeRules.js';
-import {
-    boundedLine, type ObserveCode, type ObserveFinding, type ObservedPass, type ObserveTrigger, type WatchObservation,
-    type WatchObservePointer, type WatchPassObserver
+import type {ObservationRecorder} from './ObservationRecorder.js';
+import type {BatchLooks} from './BatchLooks.js';
+import type {ObserverAutomation} from './ObserverAutomation.js';
+import {noticeFinding as notice} from './observeFinding.js';
+import type {
+    ObserveFinding, ObservedPass, ObserveTrigger, WatchObservation, WatchObservePointer, WatchPassObserver
 } from './watchObserveContracts.js';
 
 export interface WatchLaneObserverOptions {
     /** Read on every pass, so an edit applies without a new attachment. `null` when disabled. */
-    readonly config: () => ObserveConfig | null;
-    readonly evidence: {read(batchId: string, tailBytes: number): Promise<BatchEvidence>};
-    readonly model: {read(
-        profile: ObserveModelProfile, trigger: ObserveTrigger, evidence: BatchEvidence, rules: ObserveFinding, cancellation: AbortSignal
-    ): Promise<ObserveFinding | null>};
+    readonly config: () => WatchObserverConfig | null;
+    readonly looks: Pick<BatchLooks, 'take'>;
     readonly recorder: Pick<ObservationRecorder, 'record'>;
-    /** Resolves after the delay, or early when cancelled. */
-    readonly pause: (milliseconds: number, cancellation: AbortSignal) => Promise<void>;
+    readonly automation: ObserverAutomation;
+    /** Whether the previous heartbeat is older than two intervals. */
+    readonly watcherStale: () => boolean;
 }
 
 interface Attachment {
     readonly sink: WatchSink;
     readonly cancellation: AbortSignal;
 }
-
-/** A starting worker is looked at this many times before silence is reported. */
-const LAUNCH_PROBES = 3;
 
 export class WatchLaneObserver implements WatchPassObserver {
     private attachment: Attachment | null = null;
@@ -45,8 +42,9 @@ export class WatchLaneObserver implements WatchPassObserver {
     private passes = 0;
     private refusedConfig: string | null = null;
     private last: WatchObservePointer | null = null;
-    /** The model's last answer per batch, reused while the pane and the rule codes are unchanged. */
-    private readonly answers = new Map<string, {readonly basis: string; readonly finding: ObserveFinding}>();
+    private agent: string | null = null;
+    /** Why each waiting handoff got no reviewer, as the latest pass reported it. */
+    private refusals: ReadonlyMap<string, string> = new Map();
 
     constructor(private readonly options: WatchLaneObserverOptions) {}
 
@@ -63,13 +61,30 @@ export class WatchLaneObserver implements WatchPassObserver {
         const attachment = this.attachment;
         if (attachment === null || attachment.cancellation.aborted) return null;
         const config = this.readConfig(attachment);
+        this.agent = config === null ? null : this.options.automation.agentSession(config);
         if (config === null) return null;
-        this.schedule(attachment, config, pass);
+        this.refusals = new Map(pass.reviews.filter(({status}) => status === 'refused')
+            .map(({batchId, reason}) => [batchId, reason ?? 'WATCH_REVIEW_LAUNCH_FAILED']));
+        const free = this.pending === 0;
+        this.run(async () => { this.options.automation.reconcile(pass); });
+        this.schedule(attachment, config, pass, free);
+        if (free) this.beat(attachment, config, pass);
         return this.last;
     }
 
-    private schedule(attachment: Attachment, config: ObserveConfig, {inFlight, launched}: ObservedPass): void {
-        const running = (inFlight ?? []).filter((batchId) => batchId !== launched);
+    reviewRetries(): ReadonlySet<string> {
+        return this.options.automation.reviewRetries();
+    }
+
+    agentSession(): string | null {
+        return this.agent;
+    }
+
+    private schedule(attachment: Attachment, config: WatchObserverConfig, pass: ObservedPass, free: boolean): void {
+        const {inFlight} = pass;
+        const launched = [...pass.launched === null ? [] : [pass.launched],
+            ...pass.reviews.filter(({status}) => status === 'launched').map(({batchId}) => batchId)];
+        const running = (inFlight ?? []).filter((batchId) => !launched.includes(batchId));
         this.passes += 1;
         if (!this.baselined) {
             this.baselined = true;
@@ -78,21 +93,22 @@ export class WatchLaneObserver implements WatchPassObserver {
             else this.enqueueNotice(attachment, 'attach', inFlight === null
                 ? notice('unknown', ['OBSERVE_IN_FLIGHT_UNKNOWN'], 'The ready set was not computed, so no batch could be observed.')
                 : notice('ok', [], 'No dispatched batch was in flight at attach.'));
-        } else if (this.passes >= config.everyPasses && running.length > 0 && this.pending === 0) {
+        } else if (this.passes >= config.everyPasses && running.length > 0 && free) {
             this.passes = 0;
+            this.checkWatcher(attachment, config);
             this.enqueue(attachment, config, 'heartbeat', running);
         }
-        if (launched !== null) this.enqueue(attachment, config, 'post-dispatch', [launched]);
+        if (launched.length > 0) this.enqueue(attachment, config, 'post-dispatch', launched);
     }
 
     /** An unusable setting is reported once until it changes. An unreadable file enables nothing. */
-    private readConfig(attachment: Attachment): ObserveConfig | null {
+    private readConfig(attachment: Attachment): WatchObserverConfig | null {
         try {
             const config = this.options.config();
             this.refusedConfig = null;
             return config;
         } catch (error) {
-            if (error instanceof ObserveConfigError && error.message !== this.refusedConfig) {
+            if (error instanceof WatchObserverConfigError && error.message !== this.refusedConfig) {
                 this.refusedConfig = error.message;
                 this.enqueueNotice(attachment, this.baselined ? 'heartbeat' : 'attach',
                     notice('unknown', ['OBSERVE_CONFIG_INVALID'], error.message));
@@ -101,15 +117,37 @@ export class WatchLaneObserver implements WatchPassObserver {
         }
     }
 
-    private enqueue(attachment: Attachment, config: ObserveConfig, trigger: ObserveTrigger, batchIds: readonly string[]): void {
+    private enqueue(attachment: Attachment, config: WatchObserverConfig, trigger: ObserveTrigger, batchIds: readonly string[]): void {
         this.run(async () => {
             const records: WatchObservation[] = [];
             for (const batchId of batchIds) {
-                const look = await this.look(config, trigger, batchId, attachment.cancellation);
+                const look = await this.options.looks.take({
+                    config, trigger, batchId, reviewRefusal: this.refusals.get(batchId) ?? null, cancellation: attachment.cancellation
+                });
                 if (attachment.cancellation.aborted) return;
-                records.push(this.options.recorder.record(attachment.sink, trigger, batchId, look));
+                const record = this.options.recorder.record(attachment.sink, trigger, batchId, look);
+                records.push(record);
+                await this.options.automation.recorded(attachment.sink, config, record, look.evidence?.edge ?? null);
             }
             this.point(records);
+        });
+    }
+
+    /** This process also misses its own heartbeats, for example while the machine sleeps. */
+    private checkWatcher({sink}: Attachment, config: WatchObserverConfig): void {
+        const {automation, recorder, watcherStale} = this.options;
+        this.run(async () => {
+            if (!watcherStale()) return automation.settleLane();
+            const finding = notice('attention', ['LIFECYCLE_WATCHER_STALE'], 'The watcher heartbeat is older than two intervals while work is in flight.');
+            await automation.recorded(sink, config, recorder.record(sink, 'heartbeat', null, {finding, layer: 'rules', evidence: null}), null);
+        });
+    }
+
+    private beat({sink, cancellation}: Attachment, config: WatchObserverConfig, pass: ObservedPass): void {
+        this.run(async () => {
+            if (cancellation.aborted || await this.options.automation.beat(config, pass) !== 'failed') return;
+            const finding = notice('unknown', ['OBSERVE_AGENT_UNAVAILABLE'], 'The observer agent session could not be started or reached.');
+            this.options.recorder.record(sink, 'heartbeat', null, {finding, layer: 'rules', evidence: null});
         });
     }
 
@@ -126,52 +164,9 @@ export class WatchLaneObserver implements WatchPassObserver {
         this.chain = this.chain.then(task).catch(() => undefined).finally(() => { this.pending -= 1; });
     }
 
-    private async look(config: ObserveConfig, trigger: ObserveTrigger, batchId: string, cancellation: AbortSignal): Promise<Look> {
-        let evidence: BatchEvidence | null = null;
-        try {
-            evidence = await this.probe(config, trigger, batchId, cancellation);
-            const rules = judgeBatch(evidence);
-            const {tmux} = evidence;
-            if (config.model === null || rules.verdict !== 'unknown' || tmux.state !== 'captured' || cancellation.aborted) {
-                return {finding: rules, layer: 'rules', evidence};
-            }
-            const basis = [tmux.pane.ref.sha256, ...rules.codes].join();
-            const known = this.answers.get(batchId);
-            const answer = known?.basis === basis ? known.finding
-                : await this.options.model.read(config.model, trigger, evidence, rules, cancellation);
-            if (answer === null) return {finding: withCode(rules, 'OBSERVE_MODEL_UNAVAILABLE'), layer: 'rules', evidence};
-            this.answers.set(batchId, {basis, finding: answer});
-            return {finding: answer, layer: 'model', evidence};
-        } catch (error) {
-            const message = boundedLine(error instanceof Error ? error.message : String(error), 200);
-            return {finding: notice('unknown', ['OBSERVE_FAILED'], `${batchId}: the observation failed: ${message}`), layer: 'rules', evidence};
-        }
-    }
-
-    /** One look, or for a new worker up to three spaced ones that end as soon as a rule decides. */
-    private async probe(
-        {delaySec, tailBytes}: ObserveConfig, trigger: ObserveTrigger, batchId: string, cancellation: AbortSignal
-    ): Promise<BatchEvidence> {
-        const {evidence, pause} = this.options;
-        if (trigger !== 'post-dispatch') return await evidence.read(batchId, tailBytes);
-        for (let remaining = LAUNCH_PROBES - 1; ; remaining -= 1) {
-            await pause(delaySec * 1000, cancellation);
-            const read = await evidence.read(batchId, tailBytes);
-            if (remaining === 0 || cancellation.aborted || !isUnsettled(judgeBatch(read))) return read;
-        }
-    }
-
     /** Of several batches observed together, the tick points at one that needs attention. */
     private point(records: readonly WatchObservation[]): void {
         const chosen = records.find(({verdict}) => verdict === 'attention') ?? records.at(-1);
         if (chosen !== undefined) this.last = {observationId: chosen.observationId, verdict: chosen.verdict};
     }
-}
-
-function notice(verdict: ObserveFinding['verdict'], codes: readonly ObserveCode[], summary: string): ObserveFinding {
-    return {verdict, codes, summary, recommendedOperatorSteps: []};
-}
-
-function withCode(finding: ObserveFinding, code: ObserveCode): ObserveFinding {
-    return {...finding, codes: [...finding.codes, code]};
 }

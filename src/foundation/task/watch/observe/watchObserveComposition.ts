@@ -1,34 +1,84 @@
 /** Production wiring of the lane observer from an already validated preflight result. */
 import {randomUUID} from 'node:crypto';
+import {userInfo} from 'node:os';
 import {setTimeout as delay} from 'node:timers/promises';
 import type {LaneRuntimeBaseEnvironment} from '../../../../contracts/taskRuntime.js';
+import {WATCH_OBSERVER_STATE_FRESH_MS, watchObserverSessionName} from '../../../../contracts/watchObserver.js';
 import {NirvanaTmuxObserver} from '../../../observation/index.js';
-import {LaneConfigProjectionReader} from '../../../read/index.js';
-import {TmuxPaneReader, ToollessClaudeEndpoint} from '../../../runtime/index.js';
+import {parseWatchObserverConfig, type WatchObserverConfig} from '../../../parsing/index.js';
+import {ContainedLaneReadFileStore, LaneConfigProjectionReader} from '../../../read/index.js';
+import {ObserverAgentSession, ObserverModelEndpoint, TmuxPaneReader} from '../../../runtime/index.js';
+import {DispatchEdgeLedger} from '../guard/DispatchEdgeLedger.js';
+import {readBatchGovernance} from '../guard/batchGovernance.js';
+import {downstreamTarget} from '../guard/downstreamTarget.js';
+import {appendLaneLine} from '../laneReportFile.js';
+import {readLaunchedHandoff} from '../review/reviewLaunchState.js';
+import {WATCH_HEARTBEAT_RELATIVE_PATH} from '../watchHeartbeatContracts.js';
 import type {WatchPreflightResult} from '../WatchPreflight.js';
+import {AttentionNotifier, type AttentionNotifierOptions} from './AttentionNotifier.js';
+import {BatchLooks} from './BatchLooks.js';
 import {ObservationRecorder} from './ObservationRecorder.js';
 import {ObserveEvidenceReader} from './ObserveEvidenceReader.js';
 import {ObserveModelReader} from './ObserveModelReader.js';
-import {parseObserveConfig} from './observeConfig.js';
+import {ObserverAgent, type ObserverAgentTarget} from './ObserverAgent.js';
+import {ObserverAutomation} from './ObserverAutomation.js';
 import {appendObservation} from './observeJournal.js';
+import {readQueueDepth} from './observeQueueDepth.js';
+import {writeObserverState} from './observerStateFile.js';
+import {WATCH_ATTENTION_PATH} from './watchAttentionContracts.js';
 import {WatchLaneObserver} from './WatchLaneObserver.js';
 
+const clock = {now: () => new Date()};
+
 export function createWatchLaneObserver(
-    {lane}: WatchPreflightResult, {path, home}: LaneRuntimeBaseEnvironment
+    {lane}: WatchPreflightResult, {path, home}: LaneRuntimeBaseEnvironment, escalate: AttentionNotifierOptions['escalate']
 ): WatchLaneObserver {
-    const {laneDir, laneId, slug} = lane;
-    const laneConfig = () => new LaneConfigProjectionReader().read(laneDir, lane.controlHome, lane.manifest).config;
+    const {laneDir, laneId, slug, controlHome} = lane;
+    const laneConfig = () => new LaneConfigProjectionReader().read(laneDir, controlHome, lane.manifest).config;
+    const tmuxPrefix = () => laneConfig().TMUX_PREFIX;
+    const sessions = new NirvanaTmuxObserver({cwd: laneDir, path});
+    const panes = new TmuxPaneReader({cwd: laneDir, path});
+    const governance = (batchId: string) => readBatchGovernance(laneDir, laneId, batchId);
+    const ledger = new DispatchEdgeLedger({
+        laneDir, laneId, clock, governance, target: (role, batchId) => downstreamTarget(laneDir, tmuxPrefix(), role, batchId),
+        reviewedHandoff: (batchId) => readLaunchedHandoff(laneDir, batchId)
+    });
     return new WatchLaneObserver({
-        config: () => parseObserveConfig(laneConfig()),
-        evidence: new ObserveEvidenceReader({
-            laneDir, laneSlug: slug, tmuxPrefix: () => laneConfig().TMUX_PREFIX,
-            sessions: new NirvanaTmuxObserver({cwd: laneDir, path}), panes: new TmuxPaneReader({cwd: laneDir, path})
+        config: () => parseWatchObserverConfig(laneConfig()),
+        looks: new BatchLooks({
+            evidence: new ObserveEvidenceReader({
+                laneDir, laneSlug: slug, tmuxPrefix, governance, sessions, panes,
+                edge: (batchId, role, causationId) => ledger.find(batchId, role, causationId)
+            }),
+            model: new ObserveModelReader(new ObserverModelEndpoint({cwd: laneDir, path, home})), clock,
+            pause: async (milliseconds, signal) => { await delay(milliseconds, undefined, {signal}).catch(() => undefined); }
         }),
-        model: new ObserveModelReader(new ToollessClaudeEndpoint({cwd: laneDir, path, home})),
         recorder: new ObservationRecorder({
             laneId, append: (observation) => { appendObservation(laneDir, observation); },
-            clock: {now: () => new Date()}, ids: {nextObservationId: () => randomUUID()}
+            clock, ids: {nextObservationId: () => randomUUID()}
         }),
-        pause: async (milliseconds, signal) => { await delay(milliseconds, undefined, {signal}).catch(() => undefined); }
+        automation: new ObserverAutomation({
+            laneSlug: slug, ledger, clock, writeState: (state) => { writeObserverState(laneDir, state); },
+            notifier: new AttentionNotifier({
+                append: (record) => { appendLaneLine(laneDir, WATCH_ATTENTION_PATH, record); },
+                escalate, clock, ids: {nextAttentionId: () => randomUUID()}
+            }),
+            agent: new ObserverAgent({clock, sessions, panes, terminal: new ObserverAgentSession({cwd: controlHome, path, home})}),
+            agentTarget: (config) => agentTarget(config, tmuxPrefix(), slug),
+            queueDepth: () => readQueueDepth(laneDir, laneId)
+        }),
+        watcherStale: () => isHeartbeatStale(laneDir, clock.now())
     });
+}
+
+function agentTarget({agent, model, osUser}: WatchObserverConfig, tmuxPrefix: string, slug: string): ObserverAgentTarget | null {
+    if (!agent || model === null) return null;
+    const account = osUser ?? userInfo().username;
+    return {session: watchObserverSessionName(tmuxPrefix, slug, account), osUser: account, model};
+}
+
+/** A heartbeat that is missing or unreadable is not proof of a stopped watcher. */
+function isHeartbeatStale(laneDir: string, now: Date): boolean {
+    const text = new ContainedLaneReadFileStore().readOptional(laneDir, WATCH_HEARTBEAT_RELATIVE_PATH, 256);
+    return text !== undefined && now.getTime() - Date.parse(text.trim()) > WATCH_OBSERVER_STATE_FRESH_MS;
 }

@@ -1,11 +1,9 @@
 import type {LaneRuntimeContext} from '../../../../contracts/taskRuntime.js';
-import type {LaneTaskRunner} from '../../runtime/LaneTaskRunner.js';
 import type {JsonObject} from '../../../../contracts/types.js';
-import {compileSchemaValidator} from '../../runtime/laneTaskSchemaValidation.js';
-import {LaneTaskCatalog, nodeRuntimeFileSystem} from '../../runtime/index.js';
-import {pinnedTarget} from '../../../index/assembly/IndexBuildEffectAuthority.js';
+import {nodeEffectFileSystem, type EffectClock, type EffectIdFactory, type EffectTaskRunner} from '../../../effect/index.js';
 import {readWorkerRoute} from '../dispatch/watchDispatchAuthority.js';
 import type {DispatchPack} from '../dispatch/watchDispatchPack.js';
+import {lanePinnedDispatchRuntime, type PinnedDispatchRuntime} from '../dispatch/watchDispatchLaunch.js';
 import {tmuxSessions} from '../dispatch/watchDispatchRecovery.js';
 import type {DispatchLaneBindings} from '../dispatch/watchLaneBindings.js';
 import {batchesAwaitingReview} from './watchReviewHandoff.js';
@@ -13,25 +11,46 @@ import {hasLiveReviewSession, reviewerLaunchParameters} from './watchReviewLaunc
 import {readAutoReviewEnabled, readReviewerRoute} from './readReviewerRoute.js';
 import {recordLaunchedHandoff, readLaunchedHandoff} from './reviewLaunchState.js';
 import type {WatchReviewLaunchReport} from './watchReviewContracts.js';
+import {launchReviewerViaEffect, reviewLaunchSucceeded} from './watchReviewEffect.js';
 
 export interface WatchReviewAutoLauncherOptions {
     readonly pack: () => Promise<DispatchPack>;
     readonly bindings: () => DispatchLaneBindings;
-    readonly runner: LaneTaskRunner;
+    readonly runtime: PinnedDispatchRuntime;
+    readonly runner: EffectTaskRunner;
+    readonly clock: EffectClock;
+    readonly ids: EffectIdFactory;
+    readonly sessions?: (context: LaneRuntimeContext) => Promise<readonly string[]>;
+    /** Whether the lane's pinned runtime can launch a reviewer. */
+    readonly accepts?: (context: LaneRuntimeContext, parameters: JsonObject) => boolean;
 }
 
+const NO_RETRIES: ReadonlySet<string> = new Set();
+
 export class WatchReviewAutoLauncher {
+    /** Handoffs already launched again. A second lost reviewer is left to a person. */
+    private readonly retried = new Set<string>();
+    /** A first effect attempt failed without recording idempotency spend success. */
+    private readonly failedHandoffs = new Set<string>();
+
     constructor(private readonly options: WatchReviewAutoLauncherOptions) {}
 
-    async run(context: LaneRuntimeContext, polled: boolean): Promise<readonly WatchReviewLaunchReport[]> {
+    /**
+     * `retries` names stuck handoffs the lane's settings let the watcher launch again, also when
+     * automatic review is off. A live reviewer session always prevents a second one.
+     */
+    async run(
+        context: LaneRuntimeContext, polled: boolean, retries: ReadonlySet<string> = NO_RETRIES
+    ): Promise<readonly WatchReviewLaunchReport[]> {
         if (!polled) return [];
         const {laneDir, laneId} = context;
-        if (!readAutoReviewEnabled(laneDir)) return [];
-        const candidates = batchesAwaitingReview(laneDir, laneId);
+        const enabled = readAutoReviewEnabled(laneDir);
+        if (!enabled && retries.size === 0) return [];
+        const candidates = batchesAwaitingReview(laneDir, laneId).filter(({batchId}) => enabled || retries.has(batchId));
         if (candidates.length === 0) return [];
         let sessions: readonly string[];
         try {
-            sessions = await tmuxSessions(context);
+            sessions = await (this.options.sessions ?? tmuxSessions)(context);
         } catch {
             return candidates.map(({batchId}) => report(batchId, 'refused', null, 'WATCH_REVIEW_LAUNCH_FAILED'));
         }
@@ -39,20 +58,21 @@ export class WatchReviewAutoLauncher {
         const bindings = this.options.bindings();
         const reports: WatchReviewLaunchReport[] = [];
         for (const candidate of candidates) {
-            reports.push(await this.launchOne(context, candidate, pack, bindings, sessions));
+            reports.push(await this.launchOne(context, candidate, pack, bindings, sessions, retries.has(candidate.batchId)));
         }
         return reports;
     }
 
     private async launchOne(
         context: LaneRuntimeContext, candidate: {readonly batchId: string; readonly handoffEventId: string},
-        pack: DispatchPack, bindings: DispatchLaneBindings, sessions: readonly string[]
+        pack: DispatchPack, bindings: DispatchLaneBindings, sessions: readonly string[], retry: boolean
     ): Promise<WatchReviewLaunchReport> {
         const {batchId, handoffEventId} = candidate;
         if (hasLiveReviewSession(bindings.tmuxPrefix, batchId, sessions)) {
             return report(batchId, 'skipped', null, 'WATCH_REVIEW_SESSION_LIVE');
         }
-        if (readLaunchedHandoff(context.laneDir, batchId) === handoffEventId) {
+        const again = readLaunchedHandoff(context.laneDir, batchId) === handoffEventId;
+        if (again && (!retry || this.retried.has(handoffEventId))) {
             return report(batchId, 'skipped', null, 'WATCH_REVIEW_ALREADY_LAUNCHED');
         }
         const reviewerRoute = readReviewerRoute(context.laneDir, batchId);
@@ -72,25 +92,33 @@ export class WatchReviewAutoLauncher {
         } catch {
             return report(batchId, 'refused', null, 'WATCH_REVIEW_PACK_MISSING');
         }
-        if (!acceptsReviewerLaunch(context, parameters)) {
+        if (!(this.options.accepts ?? defaultAccepts)(context, parameters)) {
             return report(batchId, 'refused', null, 'WATCH_REVIEW_RUNTIME_UNSUPPORTED');
         }
-        const outcome = await this.options.runner.run({actionId: 'effect.dispatchBatch', context, input: parameters});
         const session = typeof parameters.session === 'string' ? parameters.session : null;
-        const applied = outcome.outcome === 'completed'
-            && typeof outcome.result === 'object' && outcome.result !== null
-            && (outcome.result as {applied?: unknown}).applied === true;
-        if (!applied) return report(batchId, 'refused', session, 'WATCH_REVIEW_LAUNCH_FAILED');
+        const retryAttempt = retry && (again || this.failedHandoffs.has(handoffEventId));
+        const attempt = retryAttempt ? 2 : 1;
+        const cycleId = this.options.ids.nextEventId();
+        const outcome = await launchReviewerViaEffect(
+            context, batchId, handoffEventId, parameters, cycleId, attempt, {
+                files: nodeEffectFileSystem, clock: this.options.clock, ids: this.options.ids, runner: this.options.runner,
+                actions: this.options.runtime.actions(context), target: this.options.runtime.target(context)
+            }
+        );
+        if (!reviewLaunchSucceeded(outcome)) {
+            if (retry) this.failedHandoffs.add(handoffEventId);
+            const reason = outcome.status === 'refused' ? outcome.reason : 'WATCH_REVIEW_LAUNCH_FAILED';
+            return report(batchId, 'refused', session, reason === 'EFFECT_POSTCONDITION_FAILED' ? 'WATCH_REVIEW_LAUNCH_FAILED' : reason);
+        }
+        this.failedHandoffs.delete(handoffEventId);
         recordLaunchedHandoff(context.laneDir, batchId, handoffEventId);
+        if (again || retryAttempt) this.retried.add(handoffEventId);
         return report(batchId, 'launched', session, null);
     }
 }
 
-function acceptsReviewerLaunch(context: LaneRuntimeContext, parameters: JsonObject): boolean {
-    const catalog = LaneTaskCatalog.open(pinnedTarget(context.laneDir, context.runtimeRoot), context.runtimeRoot, nodeRuntimeFileSystem);
-    const action = catalog.resolveAction('effect.dispatchBatch');
-    const validator = compileSchemaValidator(catalog.readCheckedSchema(action.inputSchema, nodeRuntimeFileSystem));
-    return validator?.validate(parameters) === true;
+function defaultAccepts(context: LaneRuntimeContext, parameters: JsonObject): boolean {
+    return lanePinnedDispatchRuntime.accepts(context, parameters);
 }
 
 function report(

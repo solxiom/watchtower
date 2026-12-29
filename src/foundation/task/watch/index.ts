@@ -34,3 +34,6 @@ export {MAX_EXPIRY_HOURS} from './authorize/dispatchAuthorizationContracts.js';
 export type {AttestedEndpoint, DispatchAuthorizeReason} from './authorize/dispatchAuthorizationContracts.js';
 export {WatchDispatchRefusal} from './dispatch/watchDispatchContracts.js';
 export type {WatchDispatchReason} from './dispatch/watchDispatchContracts.js';
+
+export {WatchGuardService} from './guard/WatchGuardService.js';
+export type {GuardAckResult} from './guard/WatchGuardService.js';

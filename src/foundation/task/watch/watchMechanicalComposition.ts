@@ -18,6 +18,7 @@ import {laneBindings, laneRepositories, runtimeContext} from './dispatch/watchLa
 import {ForegroundWatchMechanicalCycle} from './ForegroundWatchMechanicalCycle.js';
 import {createWatchLaneObserver} from './observe/watchObserveComposition.js';
 import type {WatchMechanics} from './WatchAttachment.js';
+import {createWatchEscalation} from './watchEscalation.js';
 import {WatchMechanicalLoop} from './WatchMechanicalLoop.js';
 import type {WatchPreflightResult} from './WatchPreflight.js';
 import {WatchReviewAutoLauncher} from './review/WatchReviewAutoLauncher.js';
@@ -34,7 +35,7 @@ export function createWatchMechanicalLoop(
         pack: () => loadDispatchPack(lane.laneDir, indexId), bindings: () => laneBindings(preflight),
         runtime: lanePinnedDispatchRuntime, runner, clock, ids: {nextEventId: () => randomUUID()}
     };
-    const observer = createWatchLaneObserver(preflight, baseEnvironment);
+    const observer = createWatchLaneObserver(preflight, baseEnvironment, createWatchEscalation(lane));
     const loop = new WatchMechanicalLoop(new ForegroundWatchMechanicalCycle({
         context: () => runtimeContext(preflight, catalog, baseEnvironment),
         packRevision: pinnedPackSeal(lane.laneDir, indexId),
@@ -42,7 +43,10 @@ export function createWatchMechanicalLoop(
         readySet: new WatchReadySetProjection({laneId: lane.laneId, laneDir: lane.laneDir, indexId}),
         acceptor: new WatchAcceptApplier({...effects, repositories: () => laneRepositories(preflight)}),
         dispatcher: new WatchDispatcher(effects),
-        reviewLauncher: new WatchReviewAutoLauncher({pack: effects.pack, bindings: effects.bindings, runner}),
+        reviewLauncher: new WatchReviewAutoLauncher({
+            pack: effects.pack, bindings: effects.bindings, runtime: effects.runtime, runner: effects.runner,
+            clock: effects.clock, ids: effects.ids
+        }),
         clock,
         ids: {nextTriggerId: () => randomUUID(), nextCycleId: () => randomUUID()},
         observer

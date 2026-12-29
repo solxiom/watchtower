@@ -19,7 +19,7 @@ export type {
     ResourceClaim, WorkerEventRole, WorkerEventType, WorkerEventPayloadV1, WorkerEventV1,
     WorkspaceContext, WorkspaceResolution, WorktreeMode,
     DoctorCheck, DoctorCheckId, DoctorCheckStatus, DoctorLaneView, DoctorReport, DoctorSummary,
-    LaneStatusV1, StatusActiveBatchView, StatusBatchPhase, StatusBatchProgress, StatusBatchView, StatusBatchWorker,
+    LaneStatusV1, StatusActiveBatchView, StatusBatchPhase, StatusBatchProgress, StatusBatchView, StatusBatchWorker, StatusObserverView,
     StatusConflictView, StatusCoordinatorView, StatusDiagnostics,
     StatusEventView, StatusIndexState, StatusPackIndexView, StatusPackIntegrityView,
     StatusPackIntegrityState, StatusLaneView, StatusLifecycleView, StatusOperatorSessionsView,

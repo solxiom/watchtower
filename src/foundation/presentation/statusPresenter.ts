@@ -1,7 +1,7 @@
 import {view} from '@nirvana/base/utils/pretty';
 import type {TerminalView} from '@nirvana/base/utils/pretty/contracts';
 import stripAnsi from 'strip-ansi';
-import type {LaneStatusV1, StatusBatchWorker} from '../../contracts/index.js';
+import type {LaneStatusV1, StatusBatchWorker, StatusObserverView} from '../../contracts/index.js';
 
 export interface StatusRenderOptions {readonly noColor: boolean; readonly view?: TerminalView;}
 
@@ -14,7 +14,7 @@ export function renderLaneStatus(status: LaneStatusV1, options: StatusRenderOpti
     summary(terminal, status);
     progress(terminal, status);
     activeBatch(terminal, status);
-    workers(terminal, status.batchWorkers);
+    workers(terminal, status.batchWorkers, status.observer);
     observations(terminal, status);
     if (status.diagnostics !== null) {
         heading(terminal, 'Diagnostics');
@@ -64,16 +64,29 @@ function activeBatch(terminal: TerminalView, {activeBatch: active, batches, batc
     terminal.property('ready next', text(next.map(({batchId}) => batchId).join(', ') || '—'), {pad: PAD});
 }
 
-function workers(terminal: TerminalView, entries: readonly StatusBatchWorker[]): void {
+function workers(terminal: TerminalView, entries: readonly StatusBatchWorker[], observer: StatusObserverView | null): void {
     heading(terminal, 'Managed workers');
-    if (entries.length === 0) {
+    if (entries.length === 0 && observer === null) {
         terminal.row('none', {pad: PAD, color: 'gray'});
         return;
     }
-    terminal.table({padding: PAD, rows: entries.map(worker => ({
-        BATCH: text(worker.batchId), ROLE: worker.role, SESSION: text(worker.session), PRESENT: presence(worker),
-        PHASE: worker.phase ?? '—', LAUNCH: worker.dispatchPhase ?? '—'
-    }))});
+    const rows = entries.map(worker => ({
+        BATCH: text(worker.batchId), ROLE: worker.role as string, SESSION: text(worker.session), PRESENT: presence(worker),
+        PHASE: worker.phase ?? '—', LAUNCH: worker.dispatchPhase ?? '—', GUARDED: guard(worker)
+    }));
+    terminal.table({padding: PAD, rows: observer === null ? rows : [...rows, {
+        BATCH: '—', ROLE: observer.role, SESSION: text(observer.session),
+        PRESENT: observer.present === null ? 'unknown' : observer.present ? 'yes' : 'no',
+        PHASE: observer.phase, LAUNCH: observer.launch, GUARDED: '—'
+    }]});
+    if (observer !== null && observer.present !== false) {
+        terminal.property('observer attach', text(`tmux attach -t =${observer.session}`), {pad: PAD});
+    }
+}
+
+function guard({guarded, guardSince, guardStatus}: StatusBatchWorker): string {
+    if (!guarded) return 'no';
+    return text(`${guardStatus === 'attention' ? 'attention' : 'yes'}${guardSince === null ? '' : `, since ${guardSince}`}`);
 }
 
 function observations(terminal: TerminalView, {latestEvent, health, conflicts, relatedLanes, repositories}: LaneStatusV1): void {

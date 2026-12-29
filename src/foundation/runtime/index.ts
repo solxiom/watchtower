@@ -25,7 +25,7 @@ export {parseKnowledgeManifest, parseRuntimeManifest} from './knowledge/index.js
 export {isManagedBinPath} from './distribution/index.js';
 export {grantExecutingTaskLeafCapability} from './leaf/index.js';
 export type {TaskLeafGrantOptions} from './leaf/index.js';
-export {TmuxPaneReader} from './tmuxPane/index.js';
-export type {TmuxPaneReaderOptions} from './tmuxPane/index.js';
-export {HermesEndpointAdapter, ToollessClaudeEndpoint} from './endpoint/index.js';
-export type {ToollessClaudeOptions, ToollessClaudeRequest} from './endpoint/index.js';
+export {ObserverAgentSession, TmuxPaneReader} from './tmuxPane/index.js';
+export type {ObserverAgentLaunch, ObserverAgentSessionOptions, TmuxPaneReaderOptions} from './tmuxPane/index.js';
+export {HermesEndpointAdapter, ObserverModelEndpoint} from './endpoint/index.js';
+export type {ObserverModelEndpointOptions, ObserverModelRequest} from './endpoint/index.js';

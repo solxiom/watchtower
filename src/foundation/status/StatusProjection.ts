@@ -8,6 +8,7 @@ import {StatusConflictInspector, type StatusConflictInspectorOptions} from './St
 import {StatusEventProjection} from './StatusEventProjection.js';
 import {StatusLaneInputReader} from './StatusLaneInputReader.js';
 import {StatusLiveObserver, type StatusLiveObserverOptions} from './StatusLiveObserver.js';
+import {StatusObserverProjection} from './StatusObserverProjection.js';
 import {StatusPackIntegrity, type StatusPackIntegritySource} from './StatusPackIntegrity.js';
 import {StatusRuntimeInventory, type StatusRuntimeSource} from './StatusRuntimeInventory.js';
 import {deriveStatusHealth} from './statusHealth.js';
@@ -25,6 +26,7 @@ export interface StatusProjectionOptions extends StatusLiveObserverOptions, Stat
     readonly packIntegrity?: StatusPackIntegritySource; readonly runtime?: StatusRuntimeSource;
     /** Pack-index and effect-journal evidence; without it batch progress is reported unavailable. */
     readonly batches?: StatusBatchEvidenceSource;
+    readonly observer?: StatusObserverProjection;
 }
 
 export class StatusProjection {
@@ -37,6 +39,7 @@ export class StatusProjection {
     private readonly packIntegrity: StatusPackIntegritySource;
     private readonly runtime: StatusRuntimeSource;
     private readonly batchDashboard: StatusBatchDashboard;
+    private readonly observer: StatusObserverProjection;
 
     constructor(options: StatusProjectionOptions = {}) {
         this.discovery = options.discovery ?? new RelevantLaneDiscovery();
@@ -48,6 +51,7 @@ export class StatusProjection {
         this.packIntegrity = options.packIntegrity ?? new StatusPackIntegrity();
         this.runtime = options.runtime ?? new StatusRuntimeInventory();
         this.batchDashboard = new StatusBatchDashboard(options.batches);
+        this.observer = options.observer ?? new StatusObserverProjection({files: options.files});
     }
 
     async project(query: StatusProjectionQuery): Promise<LaneStatusV1> {
@@ -76,7 +80,7 @@ export class StatusProjection {
         watcherWarnings(state.lifecycle, sessions.watcherPresent, heartbeat.status, warnings);
         this.eventProjection.workerWarnings(state.lifecycle, state.activeBatch, event.latest, sessions, warnings, prefix);
         const batches = await this.batchDashboard.project({lane, prefix, declaredBatch: state.activeBatch,
-            events: event.qualified, sessionNames: sessions.names}, warnings);
+            events: event.qualified, sessionNames: sessions.names, edges: this.observer.edges(lane.laneDir)}, warnings);
         const runtime = this.runtime.observe(configuredRuntime, warnings);
         const result: LaneStatusV1 = {schemaVersion: 1,
             lane: {id: lane.laneId, slug: lane.slug, initiativeId: lane.initiativeId,
@@ -86,7 +90,7 @@ export class StatusProjection {
             workerSessions: workerSessionViews(sessions), watcher: {running: sessions.watcherPresent,
                 heartbeatStatus: heartbeat.status, lastHeartbeatAt: heartbeat.lastHeartbeatAt},
             coordinator: {status: 'unavailable'}, latestEvent: event.view,
-            ...batches, relatedLanes: relatedLaneViews(lane),
+            ...batches, observer: this.observer.project(lane, prefix, sessions.names), relatedLanes: relatedLaneViews(lane),
             conflicts, runtime, diagnostics: null};
         return query.verbose ? {...result, diagnostics: {workspaceResolution: relevant.workspace.resolution,
             relevantLaneCount: relevant.lanes.length, membershipWarningCount: relevant.warnings.length,

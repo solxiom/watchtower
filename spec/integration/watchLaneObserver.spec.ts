@@ -5,8 +5,10 @@
  */
 import {spawnSync} from 'node:child_process';
 import {appendFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {WatchPreflight} from '../../src/foundation/task/index.js';
+import {StatusProjection} from '../../src/foundation/status/index.js';
 import {createWatchLaneObserver} from '../../src/foundation/task/watch/observe/watchObserveComposition.js';
 import type {WatchObservation} from '../../src/foundation/task/watch/observe/watchObserveContracts.js';
 import {activateWatchIndex, createWatchLaneFixture, type WatchLaneFixture} from '../foundation/support/watchPreflightFixtures.js';
@@ -47,20 +49,34 @@ class PrivateTmuxLane {
         }
     }
 
+    /** A scripted `claude` that stays open, found first by the login shell of this private home. */
+    enableAgent(): void {
+        const {root} = this.fixture.fixture;
+        appendFileSync(join(this.fixture.laneDir, 'lane.config.env'), 'WATCH_OBSERVER_MODEL="cheap-1"\n');
+        writeFileSync(join(this.bin, 'claude'), '#!/bin/sh\nexec sleep 60\n', {mode: 0o755});
+        for (const profile of ['.bash_profile', '.bashrc']) writeFileSync(join(root, profile), `export PATH='${this.bin}':/usr/bin:/bin\n`);
+    }
+
+    async status() {
+        const {fixture: {dataHome}, laneDir} = this.fixture;
+        return await new StatusProjection().project({cwd: laneDir, environment: {WATCHTOWER_DATA_HOME: dataHome, PATH: `${this.bin}:/usr/bin:/bin`}});
+    }
+
     /** Observes one launch through the production wiring and returns its record. */
     async observeLaunch(): Promise<WatchObservation> {
         const {laneDir, runtimeCatalog} = this.fixture;
         const preflight = await new WatchPreflight({runtimeCatalog}).run({cwd: laneDir});
         const lines: string[] = [];
-        const observer = createWatchLaneObserver(preflight, {path: `${this.bin}:/usr/bin:/bin`, home: this.fixture.fixture.root});
+        const observer = createWatchLaneObserver(preflight, {path: `${this.bin}:/usr/bin:/bin`, home: this.fixture.fixture.root},
+            async () => ({status: 'refused', reason: null}));
         const stop = observer.start({write: (line) => { lines.push(line); }});
-        observer.afterPass({inFlight: [], launched: 'MSP-01'});
-        for (const until = Date.now() + DEADLINE_MS; lines.length < 2 && Date.now() < until;) {
+        observer.afterPass({inFlight: [], launched: 'MSP-01', reviews: []});
+        for (const until = Date.now() + DEADLINE_MS; lines.filter((line) => line.startsWith('WATCH_OBSERVE ')).length < 2 && Date.now() < until;) {
             await new Promise((resolve) => setTimeout(resolve, 50));
         }
         await stop();
         expect(readFileSync(join(laneDir, 'reports', 'watch-observe.jsonl'), 'utf8').trimEnd().split('\n'))
-            .toEqual(lines.map((line) => line.replace('WATCH_OBSERVE ', '')));
+            .toEqual(lines.filter((line) => line.startsWith('WATCH_OBSERVE ')).map((line) => line.replace('WATCH_OBSERVE ', '')));
         return JSON.parse(lines[1].replace('WATCH_OBSERVE ', '')) as WatchObservation;
     }
 }
@@ -85,5 +101,16 @@ describe('lane observer over a real tmux session', () => {
         lane.startWorker('• Working (3s • esc to interrupt)');
         const record = await lane.observeLaunch();
         expect([record.verdict, record.codes]).toEqual(['ok', []]);
+    }, 60_000);
+
+    it('keeps an attachable agent that outlives the watcher and that status lists', async () => {
+        lane.configure('gpt-5.6-luna');
+        lane.enableAgent();
+        lane.startWorker('• Working (3s • esc to interrupt)');
+        await lane.observeLaunch();
+        const {observer} = await lane.status();
+        expect<unknown>(observer).toEqual(jasmine.objectContaining({role: 'observer', osUser: userInfo().username, present: true, launch: 'managed'}));
+        expect(observer?.phase).not.toBe('unknown');
+        expect(lane.tmux('has-session', '-t', `=${observer?.session ?? ''}`).status).toBe(0);
     }, 60_000);
 });

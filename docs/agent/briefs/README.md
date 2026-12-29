@@ -22,8 +22,9 @@ Ship **`watchtower` @ `0.1.5`** (CLI + packaged runtime/knowledge manifests). Op
 | [WATCHTOWER-STATUS-MANAGED-WORKER-SESSIONS-01.md](WATCHTOWER-STATUS-MANAGED-WORKER-SESSIONS-01.md) | *(folded into dashboard)* | Per-batch tmux list — see dashboard brief |
 | [WATCHTOWER-OPERATOR-RUNTIME-STAGING.md](WATCHTOWER-OPERATOR-RUNTIME-STAGING.md) | `WATCHTOWER-OP-RUNTIME-01` | **Problem 1** (done) — stage runtime on init |
 | [WATCHTOWER-WATCH-LANE-OBSERVER-01.md](WATCHTOWER-WATCH-LANE-OBSERVER-01.md) | `WATCHTOWER-WATCH-LANE-OBSERVER-01` | ✅ **done** — advisory `wt watch` smoke (rules + optional cheap model); non-authoritative |
+| [WATCHTOWER-WATCH-OBSERVER-OPERATOR-AUTOMATION-02.md](WATCHTOWER-WATCH-OBSERVER-OPERATOR-AUTOMATION-02.md) | `WATCHTOWER-WATCH-OBSERVER-OPERATOR-AUTOMATION-02` | 🔎 **implemented, awaiting review** — dispatch-edge guardianship, tmux observer agent, `WATCH_OBSERVER_*` config, lifecycle attention, notify, `wt status` row, remedy flags |
 | [WATCHTOWER-WATCH-AUTO-REVIEW-DISPATCH-01.md](WATCHTOWER-WATCH-AUTO-REVIEW-DISPATCH-01.md) | `WATCHTOWER-WATCH-AUTO-REVIEW-DISPATCH-01` | ✅ **done** — auto reviewer tmux on implementer handoff (`dispatch-reviewer`) |
 
-**Deferred (not Mediora-gate):** D1–D3 decision-agent dequeue cycles, RM-12 read-model pack, independent **ACCEPT-01** review (optional).
+**Deferred (not Mediora-gate):** D1–D3 decision-agent dequeue cycles, RM-12 read-model pack, independent **ACCEPT-01** review (optional). **CA-22** (streaming/notifications UI) remains separate; **02** closes the **watch attachment** operator gap first.
 
 Normative packs under `docs/spec/implementation/` remain authoritative for RT-/CA- batch acceptance; the briefs above were **focused operator dispatches** for the Mediora `wt watch` gate — now closed on `main`.

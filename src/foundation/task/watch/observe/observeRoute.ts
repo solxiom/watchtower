@@ -8,7 +8,6 @@
  */
 import {isJsonObject} from '../../../schemaComposition/index.js';
 import {readOwnedLaneFile} from '../dispatch/ownedLaneFile.js';
-import {WORKER_ROUTES_PATH} from '../dispatch/watchDispatchAuthority.js';
 import {boundedLine, type ObservedRoute} from './watchObserveContracts.js';
 
 export type RouteEvidence =
@@ -28,9 +27,9 @@ export function isPlaceholderModel(model: string): boolean {
     return PLACEHOLDER_MODELS.has(value) || /^<.*>$/u.test(value);
 }
 
-export function readRouteEvidence(laneDir: string, batchId: string): RouteEvidence {
+export function readRouteEvidence(laneDir: string, routesPath: string, batchId: string): RouteEvidence {
     try {
-        const text = readOwnedLaneFile(laneDir, WORKER_ROUTES_PATH);
+        const text = readOwnedLaneFile(laneDir, routesPath);
         if (text === null) return {state: 'missing'};
         const document: unknown = JSON.parse(text);
         if (!isJsonObject(document) || !Array.isArray(document.routes)) return {state: 'invalid'};

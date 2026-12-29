@@ -1,4 +1,5 @@
 import type {StatusBatchWorker} from '../../contracts/index.js';
+import {isGuarding, latestEdge, type DispatchEdge, type GuardedRole} from '../../contracts/watchDispatchEdges.js';
 import {isWorkerTargetName} from '../../contracts/workerRoutes.js';
 import {batchSessionName, parseReviewSession, type StatusBatchEvidence} from './statusBatchEvidence.js';
 import type {StatusRolledBatch} from './StatusBatchRollup.js';
@@ -7,8 +8,19 @@ export interface StatusBatchWorkersInput {
     readonly prefix: string | null;
     readonly rows: readonly StatusRolledBatch[];
     readonly evidence: StatusBatchEvidence;
+    readonly edges: readonly DispatchEdge[];
     /** Listed tmux sessions, or `null` when tmux could not be observed. */
     readonly sessionNames: readonly string[] | null;
+}
+
+interface UnguardedWorker {
+    readonly batchId: string;
+    readonly session: string;
+    readonly role: GuardedRole;
+    readonly present: boolean | null;
+    readonly phase: StatusBatchWorker['phase'];
+    readonly dispatchPhase: StatusBatchWorker['dispatchPhase'];
+    readonly osUser: string | null;
 }
 
 /**
@@ -16,20 +28,20 @@ export interface StatusBatchWorkersInput {
  * and independent reviewer (`<prefix>-review-<id>-<osUser>`) when live.
  */
 export class StatusBatchWorkers {
-    project({prefix, rows, evidence, sessionNames}: StatusBatchWorkersInput): readonly StatusBatchWorker[] {
+    project({prefix, rows, evidence, edges, sessionNames}: StatusBatchWorkersInput): readonly StatusBatchWorker[] {
         if (prefix === null) return [];
         const live = new Set(sessionNames ?? []);
         const implementers = this.implementers(prefix, rows, evidence, live, sessionNames);
         const batchIds = new Set(implementers.map(({batchId}) => batchId));
         for (const row of rows) batchIds.add(row.batchId);
         const reviewers = this.reviewers(prefix, rows, evidence, live, sessionNames, batchIds);
-        return [...implementers, ...reviewers];
+        return [...implementers, ...reviewers].map((worker) => ({...worker, ...guardFields(edges, worker)}));
     }
 
     private implementers(
         prefix: string, rows: readonly StatusRolledBatch[], evidence: StatusBatchEvidence,
         live: ReadonlySet<string>, sessionNames: readonly string[] | null
-    ): readonly StatusBatchWorker[] {
+    ): readonly UnguardedWorker[] {
         const unlisted = evidence.graph !== null && evidence.effects !== null ? []
             : sessionBatchIds(prefix, live).filter(batchId => rows.every(row => row.batchId !== batchId));
         return [...rows, ...unlisted.map(batchId => ({batchId, phase: null, launch: null}))]
@@ -47,7 +59,7 @@ export class StatusBatchWorkers {
     private reviewers(
         prefix: string, rows: readonly StatusRolledBatch[], evidence: StatusBatchEvidence,
         live: ReadonlySet<string>, sessionNames: readonly string[] | null, batchIds: ReadonlySet<string>
-    ): readonly StatusBatchWorker[] {
+    ): readonly UnguardedWorker[] {
         if (sessionNames === null) return [];
         return [...live].flatMap((session) => {
             const parsed = parseReviewSession(prefix, session, batchIds);
@@ -67,4 +79,14 @@ function sessionBatchIds(prefix: string, live: ReadonlySet<string>): string[] {
     const start = batchSessionName(prefix, '');
     return [...live].filter(name => name.startsWith(start)).map(name => name.slice(start.length))
         .filter(isWorkerTargetName).sort();
+}
+
+/** A session the watcher did not launch has no edge, and neither has a lane without an observer. */
+function guardFields(
+    edges: readonly DispatchEdge[], {batchId, role, session}: UnguardedWorker
+): Pick<StatusBatchWorker, 'guarded' | 'guardSince' | 'guardStatus' | 'dispatchEdgeId'> {
+    const edge = latestEdge(edges, batchId, role);
+    if (edge === null || edge.downstream.session !== session) return {guarded: false, guardSince: null, guardStatus: null, dispatchEdgeId: null};
+    const guarded = isGuarding(edge);
+    return {guarded, guardSince: guarded ? edge.guardSince : null, guardStatus: edge.guardStatus, dispatchEdgeId: edge.edgeId};
 }

@@ -8,14 +8,14 @@
  */
 import {isJsonObject} from '../../../schemaComposition/index.js';
 import {hasDuplicateJsonObjectKey} from '../../../schemaComposition/jsonDuplicateKeyDetector.js';
-import type {ObserveModelProfile} from './observeConfig.js';
-import type {BatchEvidence} from './observeRules.js';
+import type {WatchObserverModelProfile} from '../../../../contracts/watchObserver.js';
+import type {BatchEvidence} from './batchEvidence.js';
 import {
     boundedLine, type ObserveCode, type ObserveFinding, type ObserveModelCode, type ObserveTrigger, type ObserveVerdict
 } from './watchObserveContracts.js';
 
 export interface ObserveModelEndpoint {
-    ask(request: ObserveModelProfile & {
+    ask(request: WatchObserverModelProfile & {
         readonly instruction: string; readonly input: string; readonly cancellation: AbortSignal;
     }): Promise<string | null>;
 }
@@ -40,7 +40,7 @@ export class ObserveModelReader {
 
     /** `null` when the model gave no usable answer. */
     async read(
-        profile: ObserveModelProfile, trigger: ObserveTrigger, evidence: BatchEvidence, rules: ObserveFinding, cancellation: AbortSignal
+        profile: WatchObserverModelProfile, trigger: ObserveTrigger, evidence: BatchEvidence, rules: ObserveFinding, cancellation: AbortSignal
     ): Promise<ObserveFinding | null> {
         const input = JSON.stringify(evidenceBundle(trigger, evidence, rules));
         const answer = await this.endpoint.ask({...profile, instruction: INSTRUCTION, input, cancellation});

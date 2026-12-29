@@ -136,10 +136,12 @@ picker. Turn on the observer to be told. Add this to the lane's `lane.config.env
 running `wt watch` that includes the observer picks it up on its next pass:
 
 ```sh
-WATCH_OBSERVE="on"
+WATCH_OBSERVER="on"
 # Optional: let a cheap model read panes that the rules cannot judge.
 # This sends the redacted pane tail to the model's provider.
-WATCH_OBSERVE_MODEL="claude-haiku-5-5"
+WATCH_OBSERVER_MODEL="claude-haiku-5-5"
+# With a model, an attachable observer agent also runs in tmux. "off" prevents it.
+WATCH_OBSERVER_AGENT="on"
 ```
 
 `WATCH_OBSERVE` lines then appear at attach, about 20 to 60 seconds after a dispatch,
@@ -167,8 +169,37 @@ so the watcher never launches that batch again and `dispatch authorize` refuses 
 same applies to `SESSION_ABSENT`: check the checkout for work the worker left, then
 continue the batch by hand.
 
-The observer changes nothing in the lane. All settings and codes are in
+The observer changes no batch, route, or worker session. All settings and codes are in
 [v1.md §11.4](spec/v1.md).
+
+## Make a lane feel automatic
+
+With `WATCH_OBSERVER="on"` and a model set as above, restart `wt watch` once with this
+Watchtower version, then check:
+
+1. `wt status` lists the implementer, the reviewer when there is one, and a row with role
+   `observer`. Its attach command is printed below the table; run it as the account that
+   runs `wt watch`.
+2. The `GUARDED` column says `yes` for a session the watcher launched and still guards,
+   and `attention` when that launch needs you.
+3. Problems arrive as `WATCH_OPERATOR_ATTENTION` lines and in
+   `reports/watch-operator-attention.jsonl`. `dispatchEdgeId` names the launch.
+
+| Code | What to do |
+|------|------------|
+| `LIFECYCLE_BLOCKED_STALE` | Resolve the recorded blocker, then continue or relaunch the worker yourself |
+| `LIFECYCLE_DISPATCH_ZOMBIE` | Check the checkout for work the worker left. The watcher never relaunches it |
+| `LIFECYCLE_HANDOFF_NO_REVIEWER` | Read `reviewLaunches` in `WATCH_TICK` and correct `coordinator/reviewer-routes.json` |
+| `LIFECYCLE_WATCHER_STALE` | The watcher was paused, for example by sleep. Check what happened meanwhile |
+
+If you take over a session, stop its alarms with `wt watch guard ack --edge=<id>`.
+
+Optional settings: `WATCH_OBSERVER_BLOCKED_GRACE_MIN` (default 30) sets how long a blocker
+may wait. `WATCH_OBSERVER_REMEDY_REVIEW_RETRY="on"` lets the watcher launch a missing
+reviewer again. It needs a lane runtime that can launch reviewers; otherwise the tick
+says `WATCH_REVIEW_RUNTIME_UNSUPPORTED`. `WATCH_OBSERVER_NOTIFY="both"` also tries
+`wt coordinator escalate`, which refuses unless a coordinator authorized that exact
+reason in advance.
 
 ## Mediora gate G0 (operator checklist)
 

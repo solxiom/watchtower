@@ -59,6 +59,8 @@ export interface WatchTickReport {
     readonly failures: readonly WatchTickFailure[];
     /** The latest advisory observation, absent when there is none. It explains nothing about this pass. */
     readonly observe?: WatchObservePointer;
+    /** The observer agent's tmux session, absent when the lane keeps none. */
+    readonly observerSession?: string;
     /** Mechanical reviewer tmux launches attempted after poll on implementer handoff. */
     readonly reviewLaunches?: readonly WatchReviewLaunchReport[];
 }
@@ -74,7 +76,8 @@ export function renderWatchTick(tick: number, report: WatchTickReport): readonly
     if (report.poll === null && report.ready === null && report.accepts.length === 0) return lines;
     return [`${WATCH_TICK_PREFIX} ${JSON.stringify({
         at: report.at, tick, poll: pollFields(report.poll), accepts: report.accepts, readySet: report.ready, dispatch: report.dispatch,
-        deferred: report.deferred, observe: report.observe, reviewLaunches: report.reviewLaunches
+        deferred: report.deferred, observe: report.observe, observerSession: report.observerSession,
+        reviewLaunches: report.reviewLaunches
     })}`, ...lines];
 }
 

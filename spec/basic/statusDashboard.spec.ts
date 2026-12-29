@@ -1,6 +1,7 @@
 /** `wt status` over a real lane: a compiled 8-batch pack index, CA-10's journal writer, and both renderings. */
 import Ajv2020 from 'ajv/dist/2020.js';
 import {appendFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {userInfo} from 'node:os';
 import {basename, join} from 'node:path';
 import type {EffectPhase, EffectPlan} from '../../src/contracts/effects.js';
 import type {LaneStatusV1} from '../../src/contracts/index.js';
@@ -104,6 +105,22 @@ describe('wt status operator dashboard', () => {
         expect<unknown>(accepted.batches[0]).toEqual({batchId: 'B1', title: 'Batch 1', status: 'accepted', phase: 'accepted'});
         expect(accepted.batchProgress.percent).toBe(13);
         expect(accepted.activeBatch).toBeNull();
+    });
+
+    it('lists the observer agent with its phase and an exact attach target on this account', async () => {
+        expect((await status()).observer).toBeNull();
+        const osUser = userInfo().username;
+        appendFileSync(join(laneDir, 'lane.config.env'), '\nWATCH_OBSERVER="on"\nWATCH_OBSERVER_MODEL="cheap-1"\n');
+        const session = `wt-observe-${JSON.parse(readFileSync(join(laneDir, 'lane.json'), 'utf8')).slug}-${osUser}`;
+        const absent = await status();
+        expect<unknown>(absent.observer).toEqual({role: 'observer', session, osUser, present: false, phase: 'unknown', launch: 'managed'});
+        expect(human(absent)).not.toContain('observer attach');
+        writeJson(join(laneDir, 'state', 'watch-observer.json'), {schemaVersion: 1, at: new Date().toISOString(), phase: 'attention'});
+        const live = await status([session]);
+        expect<unknown>([live.observer?.present, live.observer?.phase]).toEqual([true, 'attention']);
+        expect(human(live)).toMatch(/observer +/u);
+        expect(human(live)).toContain(`tmux attach -t =${session}`);
+        expect(human(live)).not.toContain('sudo');
     });
 
     it('omits the attach hint for a dead session and marks another account as unobservable', async () => {

@@ -104,6 +104,7 @@ export type {
     StatusWorkerSession,
     StatusWorkerSessions
 } from './statusModels.js';
+export type {StatusObserverView} from './watchObserver.js';
 export type {
     ConfigResolutionSources,
     LaneConflictState,

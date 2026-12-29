@@ -1,3 +1,3 @@
 export {HermesEndpointAdapter} from './HermesEndpointAdapter.js';
-export {ToollessClaudeEndpoint} from './ToollessClaudeEndpoint.js';
-export type {ToollessClaudeOptions, ToollessClaudeRequest} from './ToollessClaudeEndpoint.js';
+export {ObserverModelEndpoint} from './ObserverModelEndpoint.js';
+export type {ObserverModelEndpointOptions, ObserverModelRequest} from './ObserverModelEndpoint.js';

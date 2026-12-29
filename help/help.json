@@ -87,7 +87,7 @@
       "name": "watch",
       "group": "basic",
       "summary": "Run the lane watcher in the foreground; never daemonizes and never emits JSON.",
-      "usage": "wt watch [--workspace=<path>] [--lane=<slug-or-uuid>] [--initiative=<id>] [--no-color]"
+      "usage": "wt watch [--workspace=<path>] [--lane=<slug-or-uuid>] [--initiative=<id>] [--no-color] | wt watch guard ack --edge=<id>"
     },
     {
       "name": "version",

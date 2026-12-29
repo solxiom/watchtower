@@ -46,7 +46,7 @@ const status: LaneStatusV1 = {
     watcher: {running: false, heartbeatStatus: 'absent', lastHeartbeatAt: null},
     coordinator: {status: 'unavailable'},
     latestEvent: null, batchProgress: {accepted: null, total: null, percent: null, derivation: 'unavailable'},
-    activeBatch: null, batchWorkers: [], batches: [], relatedLanes: [], conflicts: [],
+    activeBatch: null, batchWorkers: [], observer: null, batches: [], relatedLanes: [], conflicts: [],
     runtime: {qualification: 'unavailable', configured: null, installed: null,
         available: false, availableVersions: []}, diagnostics: null
 };

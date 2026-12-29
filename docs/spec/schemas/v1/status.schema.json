@@ -9,7 +9,7 @@
       "type": "object",
       "required": [
         "schemaVersion", "lane", "repositories", "lifecycle", "health", "packIntegrity", "workerSessions", "watcher", "coordinator",
-        "latestEvent", "batchProgress", "activeBatch", "batchWorkers", "batches", "relatedLanes", "conflicts", "runtime", "diagnostics"
+        "latestEvent", "batchProgress", "activeBatch", "batchWorkers", "observer", "batches", "relatedLanes", "conflicts", "runtime", "diagnostics"
       ],
       "properties": {
         "schemaVersion": {"const": 1},
@@ -25,6 +25,7 @@
         "batchProgress": {"$ref": "#/$defs/statusBatchProgress"},
         "activeBatch": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/statusActiveBatch"}]},
         "batchWorkers": {"type": "array", "items": {"$ref": "#/$defs/statusBatchWorker"}},
+        "observer": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/statusObserver"}]},
         "batches": {"type": "array", "items": {"$ref": "#/$defs/statusBatch"}},
         "relatedLanes": {"type": "array", "items": {"$ref": "#/$defs/statusRelatedLane"}},
         "conflicts": {"type": "array", "items": {"$ref": "#/$defs/statusConflict"}},
